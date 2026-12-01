@@ -43,8 +43,10 @@ export interface DashboardData {
     kpiQuantity: number | null;
     repName: string | null;
     repEmail: string;
+    /** '' for a guest visit (no CRM account) */
     accountId: string;
     accountName: string;
+    isGuest: boolean;
     photoCount: number;
     photoUrls: string[];
   }[];
@@ -56,6 +58,7 @@ interface RecentVisitRow {
   notes: string | null;
   kpi: string | null;
   kpi_quantity: number | null;
+  guest_name: string | null;
   rep: { id: string; full_name: string | null; email: string } | null;
   account: { id: string; display_name: string } | null;
   visit_photos: { photo_url: string; sort_order: number }[] | null;
@@ -92,7 +95,7 @@ export async function getDashboardData(): Promise<DashboardData> {
       supabase
         .from('visit_logs')
         .select(
-          'id, visited_at, notes, kpi, kpi_quantity, rep:profiles!visit_logs_rep_id_fkey(id, full_name, email), account:accounts!visit_logs_account_id_fkey(id, display_name), visit_photos(*)'
+          'id, visited_at, notes, kpi, kpi_quantity, guest_name, rep:profiles!visit_logs_rep_id_fkey(id, full_name, email), account:accounts!visit_logs_account_id_fkey(id, display_name), visit_photos(*)'
         )
         .order('visited_at', { ascending: false })
         .limit(10),
@@ -127,11 +130,12 @@ export async function getDashboardData(): Promise<DashboardData> {
     return d >= prevMonthStart && d < monthStart;
   });
 
+  // guest visits (no CRM account) count as visits but not as accounts
   const uniqueAccountsThisMonth = new Set(
-    thisMonthVisits.map((v) => v.account_id)
+    thisMonthVisits.map((v) => v.account_id).filter(Boolean)
   ).size;
   const uniqueAccountsLastMonth = new Set(
-    lastMonthVisits.map((v) => v.account_id)
+    lastMonthVisits.map((v) => v.account_id).filter(Boolean)
   ).size;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -195,6 +199,7 @@ export async function getDashboardData(): Promise<DashboardData> {
         thisMonthVisits
           .filter((v) => v.rep_id === rep.id)
           .map((v) => v.account_id)
+          .filter(Boolean)
       ).size;
       const repVisits = allVisits.filter((v) => v.rep_id === rep.id);
       const lastActive =
@@ -226,7 +231,8 @@ export async function getDashboardData(): Promise<DashboardData> {
       repName: v.rep?.full_name ?? null,
       repEmail: v.rep?.email ?? '',
       accountId: v.account?.id ?? '',
-      accountName: v.account?.display_name ?? 'Unknown',
+      accountName: v.account?.display_name ?? v.guest_name ?? 'Unknown',
+      isGuest: !v.account && !!v.guest_name,
       photoCount: photos.length,
       photoUrls: photos.map((p) => p.photo_url),
     };

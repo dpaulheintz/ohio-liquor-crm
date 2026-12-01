@@ -4,7 +4,7 @@
 // Everything is saved in one database call (barrel_pick_close_out), which also prevents a second KPI.
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CLOSE_OUT_TYPES, type BarrelPick } from '@/app/actions/barrel-pick-constants';
 import { closeOutBarrelPick, getCloseOutOptions, reopenBarrelPick, type KpiEarner } from '@/app/actions/barrel-picks';
-import { searchAccounts } from '@/app/actions/accounts';
+import { AccountPicker } from './account-picker';
+import { GuestTag } from '@/components/guest-tag';
 import { KPI_OPTIONS } from '@/lib/types';
 import { PAYOUT_RATES, barrelPickPayout, fmtPayout, kpiLabel } from '@/lib/kpi-payouts';
 import { todayInNewYork } from '@/lib/date-utils';
@@ -33,7 +34,7 @@ export function previewPayout(kpiType: string, barrelType: string | null, isHalf
   }
 }
 
-/** "✓ KPI · Amy Jones · $250" data for a closed pick, or null. */
+/** "✓ KPI · Amy Jones · $250" data for a closed pick, or null. (Guest picks pay out the same.) */
 export function pickKpiSummary(p: BarrelPick): { person: string; label: string; payout: number } | null {
   const v = p.kpi_visit, k = v?.visit_kpis?.[0];
   if (!v || !k) return null;
@@ -55,8 +56,6 @@ export function CloseOutDialog({ pick, open, onOpenChange, onDone }: { pick: Bar
   const [sold, setSold] = useState<'sold' | 'unsold'>('unsold');
   const [displayType, setDisplayType] = useState<string>('Wood');
   const [account, setAccount] = useState<{ id: string; display_name: string; city: string | null } | null>(pick.account ?? null);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<{ id: string; display_name: string; city: string | null }[]>([]);
   const [earners, setEarners] = useState<KpiEarner[]>([]);
   const [creditTo, setCreditTo] = useState<string>('');
   const [error, setError] = useState('');
@@ -71,12 +70,6 @@ export function CloseOutDialog({ pick, open, onOpenChange, onDone }: { pick: Bar
     }).catch(() => setError('Couldn’t load the people who earn KPIs. Close this and try again.'));
   }, [open, account?.id]);
 
-  useEffect(() => {
-    if (query.trim().length < 2) return;
-    const t = setTimeout(() => { searchAccounts(query).then((r) => setResults(r as typeof results)).catch(() => setResults([])); }, 200);
-    return () => clearTimeout(t);
-  }, [query]);
-  const shownResults = query.trim().length >= 2 ? results : [];
 
   const person = earners.find((e) => e.id === creditTo);
   const payout = useMemo(() => previewPayout(kpiType, barrelType || null, isHalf, sold), [kpiType, barrelType, isHalf, sold]);
@@ -86,7 +79,6 @@ export function CloseOutDialog({ pick, open, onOpenChange, onDone }: { pick: Bar
   const kpiOn = addKpi && !existingKpi;
   const missing = !closeDate ? 'Pick a close date.'
     : !barrelType ? 'Pick the final barrel type (TBD can’t be closed out).'
-    : kpiOn && !account ? 'Link a CRM account to add the KPI.'
     : kpiOn && !creditTo ? 'Pick who gets credit.'
     : '';
 
@@ -107,7 +99,7 @@ export function CloseOutDialog({ pick, open, onOpenChange, onDone }: { pick: Bar
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg" data-closeout-dialog>
-        <DialogHeader><DialogTitle>Close out {pick.customer_name}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center gap-2">Close out {pick.customer_name}{!account && <GuestTag />}</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -132,28 +124,8 @@ export function CloseOutDialog({ pick, open, onOpenChange, onDone }: { pick: Bar
             <Textarea id="co-notes" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
 
-          <div className="space-y-1">
-            <Label>CRM account</Label>
-            {account ? (
-              <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                <span>{account.display_name}{account.city ? ` · ${account.city}` : ''}</span>
-                <button type="button" className="text-xs text-primary hover:underline" onClick={() => { setAccount(null); setQuery(''); }}>Change</button>
-              </div>
-            ) : (
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input className="pl-8" placeholder="Search accounts by name or city" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search CRM accounts" />
-                {shownResults.length > 0 && (
-                  <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover text-sm shadow">
-                    {shownResults.map((a) => (
-                      <li key={a.id}><button type="button" className="w-full px-3 py-2 text-left hover:bg-muted" onClick={() => { setAccount(a); setResults([]); setQuery(''); }}>{a.display_name}{a.city ? <span className="text-muted-foreground"> · {a.city}</span> : null}</button></li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">{account ? 'The pick will be linked to this account.' : 'Not linked yet. Needed to add a KPI.'}</p>
-          </div>
+          <AccountPicker value={account} onChange={setAccount} customerName={pick.customer_name} />
+          <p className="-mt-2 text-xs text-muted-foreground">{account ? 'The pick and its KPI will be linked to this account.' : 'Fine to leave as a guest: the KPI still pays out, listed under the customer name.'}</p>
 
           {existingKpi ? (
             <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" data-kpi-exists>

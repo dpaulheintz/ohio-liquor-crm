@@ -27,6 +27,7 @@ import {
   type CustomerType,
 } from '@/app/actions/barrel-pick-constants';
 import { createBarrelPick } from '@/app/actions/barrel-picks';
+import { AccountPicker, type PickAccount } from './account-picker';
 
 type Rep = { id: string; full_name: string | null; email: string };
 
@@ -40,6 +41,7 @@ interface Props {
 export function BarrelPickFormDialog({ open, onOpenChange, reps, onSuccess }: Props) {
   const [saving, setSaving] = useState(false);
   const [customerName, setCustomerName] = useState('');
+  const [account, setAccount] = useState<PickAccount | null>(null);
   const [customerType, setCustomerType] = useState<CustomerType>('Corporation');
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
@@ -83,6 +85,7 @@ export function BarrelPickFormDialog({ open, onOpenChange, reps, onSuccess }: Pr
 
   function reset() {
     setCustomerName('');
+    setAccount(null);
     setCustomerType('Corporation');
     setContactName('');
     setContactEmail('');
@@ -113,6 +116,7 @@ export function BarrelPickFormDialog({ open, onOpenChange, reps, onSuccess }: Pr
         expected_yield: isTBD ? undefined : yield_,
         pick_date: pickDate || undefined,
         rep_id: repId || undefined,
+        account_id: account?.id ?? null,
         initial_notes: notes || undefined,
       });
       toast.success('Barrel pick created');
@@ -137,6 +141,8 @@ export function BarrelPickFormDialog({ open, onOpenChange, reps, onSuccess }: Pr
             <Label htmlFor="bp-customer">Customer Name *</Label>
             <Input id="bp-customer" value={customerName} onChange={e => setCustomerName(e.target.value)} required />
           </div>
+
+          <AccountPicker value={account} onChange={setAccount} customerName={customerName} />
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">

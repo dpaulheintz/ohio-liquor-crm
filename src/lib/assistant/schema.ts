@@ -33,10 +33,15 @@ accounts (id uuid, display_name text, legal_name text,
 
 contacts (id uuid, account_id uuid FK accounts, name text, email text, phone text, title_role text, created_at)
 
-visit_logs (id uuid, account_id uuid FK accounts, rep_id uuid FK profiles,
+visit_logs (id uuid, account_id uuid FK accounts [NULLABLE], guest_name text, rep_id uuid FK profiles,
   visit_type text — VERIFIED: 'in_person' (222) | 'phone_call' (12),
   notes text, visited_at timestamptz, created_at)
   NOTE: visit_logs has NO rep name column — you MUST join profiles for names.
+  GUEST VISITS: account_id is NULL when the visit wasn't with a CRM account (e.g. a closed-out barrel pick
+  for a nonprofit or company); then guest_name holds who it was with. Every row has one or the other.
+  For visit lists, KPI counts and payout totals use LEFT JOIN accounts and show
+  COALESCE(a.display_name, vl.guest_name || ' (guest)') — an inner JOIN would silently drop guest KPIs.
+  Only use an inner JOIN when the question is about accounts themselves (account type, city, "agencies visited").
 
 visit_kpis (id uuid, visit_id uuid FK visit_logs,
   kpi_type text — VERIFIED: 'Menu' (34) | 'Display' (26) | 'Event' (15) | 'Feature' (8),

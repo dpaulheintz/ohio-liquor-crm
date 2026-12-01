@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { formatVisitDate } from '@/lib/date-utils';
 import { Phone, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
+import { GuestTag } from '@/components/guest-tag';
 import { barrelPickPayout, fmtPayout, kpiLabel } from '@/lib/kpi-payouts';
 
 interface VisitCardProps {
@@ -195,6 +196,13 @@ export function VisitCard({ visit, showAccount = true, onClick }: VisitCardProps
                         </Link>
                       </>
                     )}
+                    {showAccount && !account && visit.guest_name && (
+                      <>
+                        <span className="text-xs text-muted-foreground shrink-0">called</span>
+                        <span className="text-sm font-medium truncate">{visit.guest_name}</span>
+                        <GuestTag />
+                      </>
+                    )}
                   </div>
                   <span className="text-[11px] text-muted-foreground shrink-0">
                     {formatVisitDate(visit.visited_at)}
@@ -249,6 +257,13 @@ export function VisitCard({ visit, showAccount = true, onClick }: VisitCardProps
                       >
                         {account.display_name}
                       </Link>
+                    </>
+                  )}
+                  {showAccount && !account && visit.guest_name && (
+                    <>
+                      <span className="text-sm text-muted-foreground"> visited </span>
+                      <span className="text-sm font-medium">{visit.guest_name}</span>{' '}
+                      <GuestTag className="align-middle" />
                     </>
                   )}
                 </div>

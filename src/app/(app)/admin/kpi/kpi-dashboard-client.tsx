@@ -11,6 +11,7 @@ import { KPI_OPTIONS } from '@/lib/types';
 import { type KpiEventRow, type KpiDashboardData, type AgencyDisplayRow } from '@/app/actions/kpi';
 import { computePayouts, quarterRange, quarterOf, fmtPayout, kpiLabel, SOLD_STATUS_TYPES } from '@/lib/kpi-payouts';
 import { PayoutTracker } from './payout-tracker';
+import { GuestTag } from '@/components/guest-tag';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -94,7 +95,7 @@ function exportCsv(events: KpiEventRow[], payoutMap: Map<string, number>, filena
     const payout = payoutMap.get(e.id) ?? 0;
     return [
       fmtDate(e.visited_at), e.rep_name || e.rep_email,
-      e.account_name, e.account_agency_id ?? '', e.account_city ?? '',
+      e.is_guest ? `${e.account_name} (Guest)` : e.account_name, e.account_agency_id ?? '', e.account_city ?? '',
       e.kpi, String(e.kpi_quantity), soldCell(e), e.display_type ?? '',
       barrelTypeCell(e), halfBarrelCell(e),
       e.photo_count > 0 ? 'Y' : 'N', e.notes ?? '',
@@ -135,7 +136,7 @@ function exportVisitLogCsv(events: KpiEventRow[], payoutMap: Map<string, number>
   const headers = ['Date', 'Rep', 'Account', 'Agency ID', 'City', 'KPI Type', 'Quantity', 'Sold/Unsold', 'Barrel Type', 'Half Barrel', 'Payout', 'Photos (count)', 'Notes'];
   const rows = events.map(e => [
     fmtDate(e.visited_at), e.rep_name || e.rep_email,
-    e.account_name, e.account_agency_id ?? '', e.account_city ?? '',
+    e.is_guest ? `${e.account_name} (Guest)` : e.account_name, e.account_agency_id ?? '', e.account_city ?? '',
     e.kpi, String(e.kpi_quantity), soldCell(e), barrelTypeCell(e), halfBarrelCell(e),
     (payoutMap.get(e.id) ?? 0).toFixed(2),
     String(e.photo_count), e.notes ?? '',
@@ -514,6 +515,7 @@ interface VisitGroup {
   rep_email:   string;
   account_id:  string;
   account_name:     string;
+  is_guest:         boolean;
   account_city:     string | null;
   account_agency_id: string | null;
   notes:       string | null;
@@ -619,7 +621,7 @@ export function KpiDashboardClient({ kpiEvents, totalVisitCount, weeklyMetrics, 
         map.set(e.visit_id, {
           visit_id: e.visit_id, visited_at: e.visited_at,
           rep_id: e.rep_id, rep_name: e.rep_name, rep_email: e.rep_email,
-          account_id: e.account_id, account_name: e.account_name,
+          account_id: e.account_id, account_name: e.account_name, is_guest: e.is_guest,
           account_city: e.account_city, account_agency_id: e.account_agency_id,
           notes: e.notes, photo_count: e.photo_count, photo_urls: e.photo_urls ?? [],
           visit_type: e.visit_type, kpis: [],
@@ -995,7 +997,7 @@ export function KpiDashboardClient({ kpiEvents, totalVisitCount, weeklyMetrics, 
                           )}
                         </div>
                         <div className="flex flex-col pl-5">
-                          <span className="font-medium text-foreground truncate">{group.account_name}</span>
+                          <span className="font-medium text-foreground truncate flex items-center gap-1.5">{group.account_name}{group.is_guest && <GuestTag />}</span>
                           <span className="text-xs text-muted-foreground">{group.rep_name || group.rep_email}</span>
                         </div>
                         <p className="text-xs text-muted-foreground pl-5">{fmtDate(group.visited_at)}</p>
@@ -1008,8 +1010,9 @@ export function KpiDashboardClient({ kpiEvents, totalVisitCount, weeklyMetrics, 
                         </span>
                         <span className="text-xs text-muted-foreground mt-0.5 whitespace-nowrap">{fmtDate(group.visited_at)}</span>
                         <div className="min-w-0">
-                          <span className="text-sm font-medium text-foreground block truncate">
-                            {agencyLabel(group.account_name, group.account_agency_id, group.account_city)}
+                          <span className="text-sm font-medium text-foreground flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{agencyLabel(group.account_name, group.account_agency_id, group.account_city)}</span>
+                            {group.is_guest && <GuestTag />}
                           </span>
                           <span className="text-xs text-muted-foreground truncate block">{group.rep_name || group.rep_email}</span>
                         </div>
@@ -1044,8 +1047,9 @@ export function KpiDashboardClient({ kpiEvents, totalVisitCount, weeklyMetrics, 
                         <div className="space-y-3">
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-muted-foreground uppercase tracking-wide">Account:</span>
-                            <span className="text-xs font-medium text-foreground">
+                            <span className="text-xs font-medium text-foreground inline-flex items-center gap-1.5">
                               {agencyLabel(group.account_name, group.account_agency_id, group.account_city)}
+                              {group.is_guest && <GuestTag />}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1107,11 +1111,11 @@ export function KpiDashboardClient({ kpiEvents, totalVisitCount, weeklyMetrics, 
                             <span>Photos: <span className="text-foreground">{group.photo_count}</span></span>
                             <span>Visited: <span className="text-foreground">{fmtDatetime(group.visited_at)}</span></span>
                           </div>
-                          <Link href={`/accounts/${group.account_id}`}
+                          {group.account_id && <Link href={`/accounts/${group.account_id}`}
                             className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                             onClick={e => e.stopPropagation()}>
                             View account <ExternalLink className="h-3 w-3" />
-                          </Link>
+                          </Link>}
                         </div>
                       </div>
                     )}

@@ -40,6 +40,8 @@ import {
 } from '@/app/actions/barrel-picks';
 import { CloseOutDialog, ReopenDialog, pickKpiSummary } from './barrel-pick-closeout';
 import { fmtPayout } from '@/lib/kpi-payouts';
+import { AccountPicker, type PickAccount } from './account-picker';
+import { GuestTag } from '@/components/guest-tag';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { format, parseISO, formatDistanceToNow } from 'date-fns';
@@ -188,7 +190,7 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
           <>
             <SheetHeader className="space-y-3 pb-4 border-b pr-10">
               <div>
-                <SheetTitle className="text-xl">{pick.customer_name}</SheetTitle>
+                <SheetTitle className="text-xl flex items-center gap-2">{pick.customer_name}{!pick.account_id && <GuestTag />}</SheetTitle>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <Badge variant="outline" className="text-xs">{pick.customer_type}</Badge>
                   <Badge className={cn('text-xs', STAGE_BADGE_CLASS[pick.status as PipelineStage])}>
@@ -301,7 +303,7 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
                       </div>
                     )}
                     <div className="col-span-2 flex items-center gap-2 text-muted-foreground">
-                      <Wine className="h-3.5 w-3.5 shrink-0" /> CRM account: {pick.account ? `${pick.account.display_name}${pick.account.city ? ` · ${pick.account.city}` : ''}` : <span className="italic">not linked (set it when closing out)</span>}
+                      <Wine className="h-3.5 w-3.5 shrink-0" /> CRM account: {pick.account ? `${pick.account.display_name}${pick.account.city ? ` · ${pick.account.city}` : ''}` : <><span>none, guest pick ({pick.customer_name})</span><GuestTag /></>}
                     </div>
                     {pick.pick_date && (
                       <div className="flex items-center gap-2 text-muted-foreground">
@@ -575,6 +577,7 @@ function EditForm({
   const [deliveryDate, setDeliveryDate] = useState(pick.delivery_date ?? '');
   const [barrelSelected, setBarrelSelected] = useState(pick.barrel_selected ?? '');
   const [repId, setRepId] = useState(pick.rep_id ?? '');
+  const [account, setAccount] = useState<PickAccount | null>(pick.account ? { id: pick.account.id, display_name: pick.account.display_name, city: pick.account.city } : null);
 
   const isTBD = barrelType === 'TBD';
   const canHalf = barrelType && !isTBD ? BARREL_DEFAULTS[barrelType as BarrelType]?.halfYield !== null : false;
@@ -613,6 +616,7 @@ function EditForm({
         delivery_date: deliveryDate || null,
         barrel_selected: barrelSelected || null,
         rep_id: repId || null,
+        account_id: account?.id ?? null,
       });
       toast.success('Updated');
       onSave();
@@ -629,6 +633,8 @@ function EditForm({
         <Label className="text-xs">Customer Name</Label>
         <Input value={customerName} onChange={e => setCustomerName(e.target.value)} required />
       </div>
+
+      <AccountPicker value={account} onChange={setAccount} customerName={customerName} />
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">

@@ -68,6 +68,7 @@ export async function getRepActivityData(): Promise<RepActivityData> {
           notes,
           visit_type,
           account_id,
+          guest_name,
           rep_id,
           account:accounts!visit_logs_account_id_fkey(id, display_name, city, agency_id, type),
           rep:profiles!visit_logs_rep_id_fkey(id, full_name, email)
@@ -110,7 +111,8 @@ export async function getRepActivityData(): Promise<RepActivityData> {
       rep_name:         v?.rep?.full_name ? String(v.rep.full_name) : null,
       rep_email:        String(v?.rep?.email ?? ''),
       account_id:       String(v?.account_id ?? ''),
-      account_name:     String(v?.account?.display_name ?? 'Unknown'),
+      account_name:     String(v?.account?.display_name ?? v?.guest_name ?? 'Unknown'),
+      is_guest:         !v?.account_id && !!v?.guest_name,
       account_city:     v?.account?.city ? String(v.account.city) : null,
       account_agency_id: v?.account?.agency_id ? String(v.account.agency_id) : null,
       account_type:     String(v?.account?.type ?? ''),

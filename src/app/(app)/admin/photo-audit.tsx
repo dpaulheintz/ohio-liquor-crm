@@ -19,6 +19,7 @@ import {
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Camera, ChevronDown, Filter } from 'lucide-react';
 import { formatVisitDate } from '@/lib/date-utils';
+import { GuestTag } from '@/components/guest-tag';
 
 interface AuditRep {
   id: string;
@@ -40,7 +41,8 @@ interface AuditVisit {
   kpi: string | null;
   kpi_quantity: number | null;
   rep_id: string;
-  account_id: string;
+  account_id: string | null;
+  guest_name?: string | null;
   rep: AuditRep | null;
   account: { id: string; display_name: string } | null;
   visit_photos: AuditPhoto[];
@@ -189,12 +191,19 @@ export function PhotoAudit() {
                       {v.rep?.full_name || v.rep?.email || 'Unknown rep'}
                     </span>
                     <span className="text-muted-foreground">at</span>
-                    <Link
-                      href={`/accounts/${v.account?.id ?? v.account_id}`}
-                      className="text-primary hover:underline"
-                    >
-                      {v.account?.display_name || 'Unknown account'}
-                    </Link>
+                    {v.account?.id ?? v.account_id ? (
+                      <Link
+                        href={`/accounts/${v.account?.id ?? v.account_id}`}
+                        className="text-primary hover:underline"
+                      >
+                        {v.account?.display_name || 'Unknown account'}
+                      </Link>
+                    ) : (
+                      <>
+                        <span>{v.guest_name || 'Unknown'}</span>
+                        {v.guest_name && <GuestTag />}
+                      </>
+                    )}
                     {v.kpi && (
                       <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium">
                         {v.kpi}{v.kpi_quantity && v.kpi_quantity > 1 ? ` ×${v.kpi_quantity}` : ''}

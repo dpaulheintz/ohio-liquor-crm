@@ -29,7 +29,7 @@ async function loadEvents(): Promise<KpiEventRow[]> {
     kpi_quantity: r.kpi_quantity ?? 1, sold_status: r.sold_status ?? 'sold', display_type: r.display_type,
     barrel_type: r.barrel_type, is_half_barrel: r.is_half_barrel === true, notes: null,
     visit_type: r.visit?.visit_type ?? 'in_person', rep_id: r.visit?.rep_id ?? '', rep_name: r.visit?.rep?.full_name ?? null,
-    rep_email: r.visit?.rep?.email ?? '', account_id: r.visit?.account_id ?? '', account_name: '', account_city: null,
+    rep_email: r.visit?.rep?.email ?? '', account_id: r.visit?.account_id ?? '', account_name: '', is_guest: !r.visit?.account_id, account_city: null,
     account_agency_id: null, photo_count: 0, photo_urls: [],
   }));
 }

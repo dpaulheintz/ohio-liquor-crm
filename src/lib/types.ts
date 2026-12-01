@@ -92,7 +92,10 @@ export interface VisitKpi {
 
 export interface VisitLog {
   id: string;
-  account_id: string;
+  /** null for a guest visit (no CRM account): see guest_name */
+  account_id: string | null;
+  /** who the visit was with when there's no CRM account (e.g. a barrel pick's customer) */
+  guest_name?: string | null;
   rep_id: string;
   visited_at: string;
   notes: string | null;

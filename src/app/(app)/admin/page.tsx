@@ -42,6 +42,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { formatVisitDate } from '@/lib/date-utils';
 import { PhotoAudit } from './photo-audit';
 import { RepActivityTables } from './rep-activity-tables';
+import { GuestTag } from '@/components/guest-tag';
 
 // ---------- Chart configs ----------
 
@@ -560,12 +561,17 @@ export default function AdminDashboard() {
                         {visit.repName || visit.repEmail}
                       </span>
                       <span className="text-xs text-muted-foreground">at</span>
-                      <Link
-                        href={`/accounts/${visit.accountId}`}
-                        className="text-sm text-primary hover:underline truncate"
-                      >
-                        {visit.accountName}
-                      </Link>
+                      {visit.accountId ? (
+                        <Link
+                          href={`/accounts/${visit.accountId}`}
+                          className="text-sm text-primary hover:underline truncate"
+                        >
+                          {visit.accountName}
+                        </Link>
+                      ) : (
+                        <span className="text-sm truncate">{visit.accountName}</span>
+                      )}
+                      {visit.isGuest && <GuestTag />}
                       {visit.kpi && (
                         <Badge variant="secondary" className="text-[10px]">
                           {visit.kpi}{visit.kpiQuantity && visit.kpiQuantity > 1 ? ` ×${visit.kpiQuantity}` : ''}

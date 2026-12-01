@@ -58,8 +58,12 @@ export interface KpiEventRow {
   rep_id:           string;
   rep_name:         string | null;
   rep_email:        string;
+  /** '' for a guest visit (no CRM account) */
   account_id:       string;
+  /** the account's name, or the guest's name for a guest visit */
   account_name:     string;
+  /** true when the visit has no CRM account (show a "Guest" tag) */
+  is_guest:         boolean;
   account_city:     string | null;
   account_agency_id: string | null;
   photo_count:      number;
@@ -165,6 +169,7 @@ export async function getKpiDashboardData(): Promise<KpiDashboardData> {
           notes,
           visit_type,
           account_id,
+          guest_name,
           rep_id,
           account:accounts!visit_logs_account_id_fkey(id, display_name, city, agency_id),
           rep:profiles!visit_logs_rep_id_fkey(id, full_name, email),
@@ -245,7 +250,8 @@ export async function getKpiDashboardData(): Promise<KpiDashboardData> {
       rep_name:         v?.rep?.full_name ? String(v.rep.full_name) : null,
       rep_email:        String(v?.rep?.email ?? ''),
       account_id:       String(v?.account_id ?? ''),
-      account_name:     String(v?.account?.display_name ?? 'Unknown'),
+      account_name:     String(v?.account?.display_name ?? v?.guest_name ?? 'Unknown'),
+      is_guest:         !v?.account_id && !!v?.guest_name,
       account_city:     v?.account?.city ? String(v.account.city) : null,
       account_agency_id: v?.account?.agency_id ? String(v.account.agency_id) : null,
       photo_count:      Array.isArray(v?.visit_photos) ? v.visit_photos.length : 0,

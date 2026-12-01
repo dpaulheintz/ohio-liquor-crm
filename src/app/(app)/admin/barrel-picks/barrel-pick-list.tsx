@@ -30,6 +30,7 @@ import { toggleBarrelPickFlag } from '@/app/actions/barrel-picks';
 import { cn } from '@/lib/utils';
 import { pickKpiSummary } from './barrel-pick-closeout';
 import { fmtPayout } from '@/lib/kpi-payouts';
+import { GuestTag } from '@/components/guest-tag';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { toast } from 'sonner';
 
@@ -217,7 +218,7 @@ export function BarrelPickList({ picks, reps, onRefresh, onSelect }: Props) {
                 className="cursor-pointer hover:bg-muted/50"
                 onClick={() => onSelect(p.id)}
               >
-                <TableCell className="font-medium">{p.customer_name}</TableCell>
+                <TableCell className="font-medium"><span className="inline-flex items-center gap-1.5">{p.customer_name}{!p.account_id && <GuestTag />}</span></TableCell>
                 <TableCell className="text-xs">{p.customer_type}</TableCell>
                 <TableCell>
                   <span className="text-xs">{p.barrel_type ?? 'TBD'}</span>

@@ -9,6 +9,7 @@ import {
 } from '@/app/actions/barrel-pick-constants';
 import { CloseOutDialog, pickKpiSummary } from './barrel-pick-closeout';
 import { fmtPayout } from '@/lib/kpi-payouts';
+import { GuestTag } from '@/components/guest-tag';
 import { updateBarrelPickStatus, toggleBarrelPickFlag } from '@/app/actions/barrel-picks';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -118,7 +119,7 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
                       )}
                       onClick={() => onSelect(p.id)}
                     >
-                      <p className="font-medium text-sm leading-tight">{p.customer_name}</p>
+                      <p className="font-medium text-sm leading-tight flex items-center gap-1.5">{p.customer_name}{!p.account_id && <GuestTag />}</p>
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                           {p.barrel_type ?? 'TBD'}

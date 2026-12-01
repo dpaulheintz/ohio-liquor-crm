@@ -53,7 +53,7 @@ export async function getAccounts({
       .from('visit_logs')
       .select('account_id');
     visitedAccountIds = [
-      ...new Set(visitedData?.map((v) => v.account_id) ?? []),
+      ...new Set(visitedData?.map((v) => v.account_id).filter((x): x is string => !!x) ?? []),
     ];
   }
 
@@ -64,7 +64,7 @@ export async function getAccounts({
       .select('account_id')
       .gte('visited_at', visitedSince);
     visitedSinceIds = [
-      ...new Set(visitedData?.map((v) => v.account_id) ?? []),
+      ...new Set(visitedData?.map((v) => v.account_id).filter((x): x is string => !!x) ?? []),
     ];
   }
 

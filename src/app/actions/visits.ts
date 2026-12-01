@@ -323,7 +323,7 @@ export async function updateVisit(
   }
 
   revalidatePath('/');
-  revalidatePath(`/accounts/${existing.account_id}`);
+  if (existing.account_id) revalidatePath(`/accounts/${existing.account_id}`);
   revalidatePath('/admin');
   return { id, account_id: existing.account_id };
 }
@@ -348,7 +348,7 @@ export async function getPhotoAudit({
   let query = supabase
     .from('visit_logs')
     .select(
-      `id, visited_at, notes, kpi, kpi_quantity, visit_type, rep_id, account_id,
+      `id, visited_at, notes, kpi, kpi_quantity, visit_type, rep_id, account_id, guest_name,
        rep:profiles!visit_logs_rep_id_fkey(id, full_name, email),
        account:accounts!visit_logs_account_id_fkey(id, display_name),
        visit_photos!inner(*),
@@ -398,7 +398,7 @@ export async function getRepActivity() {
   const repActivity = reps.map((rep) => {
     const repVisits   = visits?.filter((v) => v.rep_id === rep.id) ?? [];
     const weekVisits  = repVisits.filter((v) => new Date(v.visited_at) >= startOfWeek);
-    const uniqueAccts = new Set(repVisits.map((v) => v.account_id));
+    const uniqueAccts = new Set(repVisits.map((v) => v.account_id).filter(Boolean)); // guests aren't accounts
     const lastVisit   = repVisits.length > 0
       ? repVisits.reduce((latest, v) =>
           new Date(v.visited_at) > new Date(latest.visited_at) ? v : latest

@@ -133,6 +133,8 @@ export async function createBarrelPick(input: {
   expected_yield?: number;
   pick_date?: string;
   rep_id?: string;
+  /** optional: leave empty for a guest pick (customer isn't a CRM account) */
+  account_id?: string | null;
   initial_notes?: string;
 }) {
   const supabase = await createClient();
@@ -160,6 +162,7 @@ export async function createBarrelPick(input: {
       status,
       pick_date: input.pick_date || null,
       rep_id: input.rep_id || null,
+      account_id: input.account_id || null,
       created_by: user.id,
     })
     .select('id')
@@ -209,6 +212,7 @@ export async function updateBarrelPick(id: string, updates: {
   bottling_date?: string | null;
   delivery_date?: string | null;
   rep_id?: string | null;
+  account_id?: string | null;
 }) {
   if (updates.status === 'closed') throw new Error('Use Close out to close a pick.');
   const supabase = await createClient();
