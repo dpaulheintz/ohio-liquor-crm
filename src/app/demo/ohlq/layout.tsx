@@ -1,8 +1,17 @@
 import type { Metadata } from 'next';
-import { Oswald } from 'next/font/google';
+import localFont from 'next/font/local';
 import './ohlq.css';
 
-const oswald = Oswald({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-oswald' });
+// Oswald (SIL Open Font License, see fonts/OFL.txt), self-hosted so builds never depend on Google Fonts.
+// One variable file covers weights 400-600, Latin only (same subset the demo used from Google).
+const oswald = localFont({
+  src: './fonts/Oswald-latin-400-600.woff2',
+  weight: '400 600',
+  style: 'normal',
+  display: 'swap',
+  variable: '--font-oswald',
+  fallback: ['Arial Narrow', 'sans-serif'],
+});
 
 // OHLQ Ops concept demo. Not linked from the CRM; never indexed.
 export const metadata: Metadata = {
