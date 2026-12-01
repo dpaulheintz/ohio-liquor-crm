@@ -28,6 +28,8 @@ import {
 import { Download, ArrowUpDown, Tag, DollarSign } from 'lucide-react';
 import { toggleBarrelPickFlag } from '@/app/actions/barrel-picks';
 import { cn } from '@/lib/utils';
+import { pickKpiSummary } from './barrel-pick-closeout';
+import { fmtPayout } from '@/lib/kpi-payouts';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { toast } from 'sonner';
 
@@ -39,6 +41,7 @@ const STAGE_LABELS: Record<PipelineStage, string> = {
   ready_for_delivery: 'Ready',
   delivered: 'Delivered',
   completed: 'Completed',
+  closed: 'Closed',
   cancelled: 'Cancelled',
 };
 
@@ -50,6 +53,7 @@ const STAGE_BADGE_CLASS: Record<PipelineStage, string> = {
   ready_for_delivery: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300',
   delivered: 'bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300',
   completed: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+  closed: 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200',
   cancelled: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
 };
 
@@ -223,6 +227,7 @@ export function BarrelPickList({ picks, reps, onRefresh, onSelect }: Props) {
                   <Badge className={cn('text-[10px]', STAGE_BADGE_CLASS[p.status as PipelineStage])}>
                     {STAGE_LABELS[p.status as PipelineStage]}
                   </Badge>
+                  {p.status === 'closed' && (() => { const k = pickKpiSummary(p); return k ? <Badge className="ml-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 text-[10px]">✓ KPI · {k.person} · {fmtPayout(k.payout)}</Badge> : null; })()}
                 </TableCell>
                 <TableCell onClick={e => e.stopPropagation()}>
                   <div className="flex gap-1">

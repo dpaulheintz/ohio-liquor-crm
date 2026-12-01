@@ -5,7 +5,10 @@ import {
   type BarrelPick,
   type PipelineStage,
   PIPELINE_STAGES,
+  isOpenStage,
 } from '@/app/actions/barrel-pick-constants';
+import { CloseOutDialog, pickKpiSummary } from './barrel-pick-closeout';
+import { fmtPayout } from '@/lib/kpi-payouts';
 import { updateBarrelPickStatus, toggleBarrelPickFlag } from '@/app/actions/barrel-picks';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +24,7 @@ const STAGE_META: Record<PipelineStage, { label: string; color: string }> = {
   ready_for_delivery: { label: 'Ready',       color: 'bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700' },
   delivered:          { label: 'Delivered',    color: 'bg-teal-50 dark:bg-teal-950 border-teal-300 dark:border-teal-700' },
   completed:          { label: 'Completed',   color: 'bg-green-50 dark:bg-green-950 border-green-300 dark:border-green-700' },
+  closed:             { label: 'Closed',      color: 'bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700' },
   cancelled:          { label: 'Cancelled',   color: 'bg-red-50 dark:bg-red-950 border-red-300 dark:border-red-700' },
 };
 
@@ -40,8 +44,11 @@ interface Props {
 export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
   const [showCancelled, setShowCancelled] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
+  const [closing, setClosing] = useState<BarrelPick | null>(null);
 
   const visibleStages = PIPELINE_STAGES.filter(s => s !== 'cancelled' || showCancelled);
+  // quick-move arrows only walk the open stages; Closed is reached through Close out, left through Reopen
+  const MOVE_STAGES: readonly PipelineStage[] = PIPELINE_STAGES.filter(s => s !== 'closed' && s !== 'cancelled');
 
   async function handleMove(pickId: string, newStatus: PipelineStage) {
     setMovingId(pickId);
@@ -70,9 +77,10 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
       <div className="flex gap-3 overflow-x-auto pb-4">
         {visibleStages.map(stage => {
           const stagePicks = picks.filter(p => p.status === stage);
-          const total = stagePicks.filter(p => p.barrel_type !== 'TBD').reduce((s, p) => s + Number(p.total_value ?? 0), 0);
+          // closed picks are done: no pipeline total for that column
+          const total = stage === 'closed' ? 0 : stagePicks.filter(p => p.barrel_type !== 'TBD').reduce((s, p) => s + Number(p.total_value ?? 0), 0);
           const meta = STAGE_META[stage];
-          const stageIdx = PIPELINE_STAGES.indexOf(stage);
+          const stageIdx = MOVE_STAGES.indexOf(stage);
 
           return (
             <div
@@ -95,9 +103,10 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
               </div>
               <div className="space-y-2">
                 {stagePicks.map(p => {
-                  const prevStage = stageIdx > 0 ? PIPELINE_STAGES[stageIdx - 1] : null;
-                  const nextStage = stageIdx < PIPELINE_STAGES.length - 1 ? PIPELINE_STAGES[stageIdx + 1] : null;
+                  const prevStage = stageIdx > 0 ? MOVE_STAGES[stageIdx - 1] : null;
+                  const nextStage = stageIdx >= 0 && stageIdx < MOVE_STAGES.length - 1 ? MOVE_STAGES[stageIdx + 1] : null;
                   const isMoving = movingId === p.id;
+                  const kpi = p.status === 'closed' ? pickKpiSummary(p) : null;
 
                   return (
                     <Card
@@ -134,6 +143,16 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
                       </div>
                       {p.rep?.full_name && (
                         <p className="text-[10px] text-muted-foreground mt-1 truncate">{p.rep.full_name}</p>
+                      )}
+                      {p.status === 'closed' && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1" data-closed-card>
+                          {p.closed_at && <span className="text-[10px] text-muted-foreground">Closed {format(parseISO(p.closed_at), 'MMM d')}</span>}
+                          {kpi && (
+                            <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 text-[10px] px-1.5 py-0" data-kpi-badge>
+                              ✓ KPI · {kpi.person} · {fmtPayout(kpi.payout)}
+                            </Badge>
+                          )}
+                        </div>
                       )}
 
                       {/* Status badges */}
@@ -173,7 +192,8 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
                       </div>
 
                       {/* Quick move buttons */}
-                      <div className="flex gap-1 mt-2 border-t pt-2" onClick={e => e.stopPropagation()}>
+                      {isOpenStage(p.status) && (
+                      <div className="flex gap-1 mt-2 border-t pt-2 flex-wrap" onClick={e => e.stopPropagation()}>
                         {prevStage && prevStage !== 'cancelled' && (
                           <button
                             disabled={isMoving}
@@ -192,7 +212,16 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
                             {STAGE_META[nextStage].label} &rarr;
                           </button>
                         )}
+                        <button
+                          disabled={isMoving}
+                          onClick={() => setClosing(p)}
+                          className="text-[10px] px-1.5 py-0.5 rounded border border-emerald-400 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 transition-colors w-full mt-1"
+                          data-closeout-button
+                        >
+                          ✓ Close out
+                        </button>
                       </div>
+                      )}
                     </Card>
                   );
                 })}
@@ -201,6 +230,9 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
           );
         })}
       </div>
+      {closing && (
+        <CloseOutDialog pick={closing} open={!!closing} onOpenChange={(o) => { if (!o) setClosing(null); }} onDone={onRefresh} />
+      )}
     </div>
   );
 }

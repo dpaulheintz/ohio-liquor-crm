@@ -24,6 +24,7 @@ import {
   PIPELINE_STAGES,
   BARREL_TYPES,
   BARREL_DEFAULTS,
+  isOpenStage,
   type BarrelPick,
   type PipelineStage,
   type BarrelType,
@@ -35,7 +36,10 @@ import {
   updateChecklistItem,
   addBarrelPickNote,
   toggleBarrelPickFlag,
+  viewerIsAdmin,
 } from '@/app/actions/barrel-picks';
+import { CloseOutDialog, ReopenDialog, pickKpiSummary } from './barrel-pick-closeout';
+import { fmtPayout } from '@/lib/kpi-payouts';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { format, parseISO, formatDistanceToNow } from 'date-fns';
@@ -61,7 +65,7 @@ type Rep = { id: string; full_name: string | null; email: string };
 const STAGE_LABELS: Record<PipelineStage, string> = {
   prospect: 'Prospect', scheduled: 'Scheduled', picked: 'Picked',
   in_production: 'In Production', ready_for_delivery: 'Ready for Delivery',
-  delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled',
+  delivered: 'Delivered', completed: 'Completed', closed: 'Closed', cancelled: 'Cancelled',
 };
 
 const STAGE_BADGE_CLASS: Record<PipelineStage, string> = {
@@ -72,6 +76,7 @@ const STAGE_BADGE_CLASS: Record<PipelineStage, string> = {
   ready_for_delivery: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300',
   delivered: 'bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300',
   completed: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+  closed: 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200',
   cancelled: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
 };
 
@@ -90,6 +95,11 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
   const [newNote, setNewNote] = useState('');
   const [sendingNote, setSendingNote] = useState(false);
   const [expandedStep, setExpandedStep] = useState<string | null>(null);
+  const [closingOut, setClosingOut] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => { viewerIsAdmin().then(setIsAdmin).catch(() => setIsAdmin(false)); }, []);
 
   const fetchPick = useCallback(async () => {
     if (!pickId) return;
@@ -120,8 +130,8 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
       toast.success(`Status updated to ${STAGE_LABELS[status]}`);
       fetchPick();
       onRefresh();
-    } catch {
-      toast.error('Failed to update status');
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : 'Failed to update status');
     }
   }
 
@@ -161,6 +171,13 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
   }
 
   return (
+    <>
+    {pick && closingOut && (
+      <CloseOutDialog pick={pick} open={closingOut} onOpenChange={setClosingOut} onDone={() => { fetchPick(); onRefresh(); }} />
+    )}
+    {pick && reopening && (
+      <ReopenDialog pick={pick} open={reopening} onOpenChange={setReopening} onDone={() => { fetchPick(); onRefresh(); }} />
+    )}
     <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
         {loading || !pick ? (
@@ -230,19 +247,29 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
                 <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEditing(!editing)}>
                   {editing ? <><X className="h-3.5 w-3.5 mr-1" /> Cancel</> : <><Pencil className="h-3.5 w-3.5 mr-1" /> Edit</>}
                 </Button>
+                {isOpenStage(pick.status) && (
+                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setClosingOut(true)} data-detail-closeout>
+                    <Check className="h-3.5 w-3.5 mr-1" /> Close out
+                  </Button>
+                )}
               </div>
 
-              <div className="w-full">
-                <Label className="text-xs text-muted-foreground">Change Status</Label>
-                <Select value={pick.status} onValueChange={v => handleStatusChange(v as PipelineStage)}>
-                  <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {PIPELINE_STAGES.map(s => (
-                      <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {pick.status === 'closed' ? (
+                <ClosedPanel pick={pick} isAdmin={isAdmin} onReopen={() => setReopening(true)} />
+              ) : (
+                <div className="w-full">
+                  <Label className="text-xs text-muted-foreground">Change Status</Label>
+                  <Select value={pick.status} onValueChange={v => handleStatusChange(v as PipelineStage)}>
+                    <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {PIPELINE_STAGES.filter(s => s !== 'closed').map(s => (
+                        <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-[11px] text-muted-foreground">Done with this pick? Use Close out to finish it and add its KPI.</p>
+                </div>
+              )}
             </SheetHeader>
 
             {editing ? (
@@ -273,6 +300,9 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
                         <User className="h-3.5 w-3.5 shrink-0" /> Rep: {pick.rep.full_name}
                       </div>
                     )}
+                    <div className="col-span-2 flex items-center gap-2 text-muted-foreground">
+                      <Wine className="h-3.5 w-3.5 shrink-0" /> CRM account: {pick.account ? `${pick.account.display_name}${pick.account.city ? ` · ${pick.account.city}` : ''}` : <span className="italic">not linked (set it when closing out)</span>}
+                    </div>
                     {pick.pick_date && (
                       <div className="flex items-center gap-2 text-muted-foreground">
                         <Calendar className="h-3.5 w-3.5 shrink-0" /> Pick: {format(parseISO(pick.pick_date), 'MMM d, yyyy')}
@@ -398,6 +428,7 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
         )}
       </SheetContent>
     </Sheet>
+    </>
   );
 }
 
@@ -494,6 +525,26 @@ function ChecklistRow({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ClosedPanel({ pick, isAdmin, onReopen }: { pick: BarrelPick; isAdmin: boolean; onReopen: () => void }) {
+  const kpi = pickKpiSummary(pick);
+  return (
+    <div className="w-full rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-sm dark:bg-zinc-900 dark:border-zinc-700 space-y-1.5" data-closed-panel>
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold">
+          Closed{pick.closed_at ? ` ${format(parseISO(pick.closed_at), 'MMM d, yyyy')}` : ''}{pick.closer?.full_name ? ` · by ${pick.closer.full_name}` : ''}
+        </span>
+        {isAdmin && <Button variant="outline" size="sm" onClick={onReopen} data-reopen-button>Reopen</Button>}
+      </div>
+      {kpi ? (
+        <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200" data-kpi-badge>✓ KPI · {kpi.label} · {kpi.person} · {fmtPayout(kpi.payout)}</Badge>
+      ) : (
+        <p className="text-xs text-muted-foreground">No KPI added.</p>
+      )}
+      {pick.close_notes && <p className="text-muted-foreground whitespace-pre-line">{pick.close_notes}</p>}
     </div>
   );
 }

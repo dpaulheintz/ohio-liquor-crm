@@ -6,9 +6,14 @@ export type CustomerType = typeof CUSTOMER_TYPES[number];
 
 export const PIPELINE_STAGES = [
   'prospect', 'scheduled', 'picked', 'in_production',
-  'ready_for_delivery', 'delivered', 'completed', 'cancelled',
+  'ready_for_delivery', 'delivered', 'completed', 'closed', 'cancelled',
 ] as const;
 export type PipelineStage = typeof PIPELINE_STAGES[number];
+
+/** Stages a pick can be closed out from (everything still open). */
+export const isOpenStage = (s: PipelineStage) => s !== 'closed' && s !== 'cancelled';
+/** Barrel types a pick can be closed out as (TBD isn't allowed when closing). */
+export const CLOSE_OUT_TYPES = ['Barrel Select', 'Cigar Cask', 'Double Double Oaked', 'Double Oaked'] as const;
 
 export const CHECKLIST_STEPS = [
   'CRF Submitted',
@@ -60,6 +65,20 @@ export interface BarrelPick {
   created_by: string;
   created_at: string;
   updated_at: string;
+  account_id: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  close_notes: string | null;
+  kpi_visit_id: string | null;
+  account?: { id: string; display_name: string; city: string | null; owner_rep_id: string | null } | null;
+  closer?: { full_name: string | null } | null;
+  /** The KPI this pick created on close-out (one per pick) */
+  kpi_visit?: {
+    id: string;
+    visited_at: string;
+    rep: { id: string; full_name: string | null; email: string } | null;
+    visit_kpis: { kpi_type: string; kpi_quantity: number; sold_status: 'sold' | 'unsold'; display_type: string | null; barrel_type: string | null; is_half_barrel: boolean }[];
+  } | null;
   rep?: { id: string; full_name: string | null; email: string } | null;
   creator?: { id: string; full_name: string | null } | null;
   checklist?: ChecklistItem[];

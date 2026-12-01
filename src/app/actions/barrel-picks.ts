@@ -17,8 +17,14 @@ const LIST_SELECT = `
   total_value, status, pick_date, barrel_selected, bottling_date, delivery_date,
   labels_ordered, paid,
   rep_id, created_by, created_at, updated_at,
+  account_id, closed_at, closed_by, close_notes, kpi_visit_id,
   rep:profiles!barrel_picks_rep_id_fkey(id, full_name, email),
-  creator:profiles!barrel_picks_created_by_fkey(id, full_name)
+  creator:profiles!barrel_picks_created_by_fkey(id, full_name),
+  closer:profiles!barrel_picks_closed_by_fkey(full_name),
+  account:accounts!barrel_picks_account_id_fkey(id, display_name, city, owner_rep_id),
+  kpi_visit:visit_logs!barrel_picks_kpi_visit_id_fkey(id, visited_at,
+    rep:profiles!visit_logs_rep_id_fkey(id, full_name, email),
+    visit_kpis(kpi_type, kpi_quantity, sold_status, display_type, barrel_type, is_half_barrel))
 `.trim();
 
 const DETAIL_SELECT = `
@@ -78,7 +84,7 @@ export async function getBarrelPickStats() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('barrel_picks')
-    .select('id, status, total_value, pick_date, barrel_type, created_at, updated_at');
+    .select('id, status, total_value, pick_date, barrel_type, created_at, updated_at, closed_at');
   if (error) throw error;
 
   const all = data ?? [];
@@ -87,7 +93,8 @@ export async function getBarrelPickStats() {
   const thirtyDaysOut = new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10);
   const today = now.toISOString().slice(0, 10);
 
-  const active = all.filter(r => r.status !== 'completed' && r.status !== 'cancelled');
+  // closed picks are done: out of the active pipeline (and its revenue), counted as YTD completed by close date
+  const active = all.filter(r => r.status !== 'completed' && r.status !== 'closed' && r.status !== 'cancelled');
   const prospects = all.filter(r => r.status === 'prospect');
   const upcoming = all.filter(r =>
     r.status === 'scheduled' && r.pick_date && r.pick_date >= today && r.pick_date <= thirtyDaysOut
@@ -96,7 +103,8 @@ export async function getBarrelPickStats() {
   const activePriced = active.filter(r => r.barrel_type !== 'TBD');
   const tbdCount = active.filter(r => r.barrel_type === 'TBD').length;
   const pipeline = activePriced.reduce((s, r) => s + Number(r.total_value ?? 0), 0);
-  const ytdCompleted = all.filter(r => r.status === 'completed' && r.updated_at >= yearStart);
+  const ytdCompleted = all.filter(r =>
+    (r.status === 'completed' && r.updated_at >= yearStart) || (r.status === 'closed' && (r.closed_at ?? r.updated_at) >= yearStart));
   const ytdRevenue = ytdCompleted.reduce((s, r) => s + Number(r.total_value ?? 0), 0);
 
   return {
@@ -202,7 +210,13 @@ export async function updateBarrelPick(id: string, updates: {
   delivery_date?: string | null;
   rep_id?: string | null;
 }) {
+  if (updates.status === 'closed') throw new Error('Use Close out to close a pick.');
   const supabase = await createClient();
+  if (updates.status) {
+    // a closed pick only leaves 'closed' through Reopen (which also handles its KPI)
+    const { data: cur } = await supabase.from('barrel_picks').select('status').eq('id', id).single();
+    if (cur?.status === 'closed') throw new Error('This pick is closed. Reopen it first.');
+  }
   const { error } = await supabase
     .from('barrel_picks')
     .update(updates)
@@ -277,4 +291,87 @@ export async function deleteBarrelPick(id: string) {
     .eq('id', id);
   if (error) throw error;
   revalidatePath('/admin/barrel-picks');
+}
+
+// ─── Close out + KPI ────────────────────────────────────────────────────────
+
+export interface KpiEarner { id: string; full_name: string | null; email: string }
+
+/**
+ * Who can get KPI credit: approved people who have earned a KPI before (Amy, Paul, ...), plus the
+ * account owner if they aren't already listed. Also tells the UI whether the viewer is an admin (Reopen).
+ */
+export async function getCloseOutOptions(accountId: string | null): Promise<{ earners: KpiEarner[]; defaultCreditTo: string | null; isAdmin: boolean }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not authenticated');
+  const [{ data: isAdmin }, { data: kpis }, owner] = await Promise.all([
+    supabase.rpc('is_admin'),
+    supabase.from('visit_kpis').select('visit:visit_logs!inner(rep:profiles!visit_logs_rep_id_fkey(id, full_name, email, role))').limit(5000),
+    accountId ? supabase.from('accounts').select('owner_rep_id, owner:profiles!accounts_owner_rep_id_fkey(id, full_name, email, role)').eq('id', accountId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const byId = new Map<string, KpiEarner>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const k of (kpis ?? []) as any[]) {
+    const r = k.visit?.rep;
+    if (r && r.role !== 'pending' && !byId.has(r.id)) byId.set(r.id, { id: r.id, full_name: r.full_name, email: r.email });
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const o = (owner.data as any)?.owner;
+  if (o && o.role !== 'pending' && !byId.has(o.id)) byId.set(o.id, { id: o.id, full_name: o.full_name, email: o.email });
+  const earners = [...byId.values()].sort((a, b) => (a.full_name ?? a.email).localeCompare(b.full_name ?? b.email));
+  const defaultCreditTo = o && byId.has(o.id) ? o.id : null;
+  return { earners, defaultCreditTo, isAdmin: isAdmin === true };
+}
+
+export async function closeOutBarrelPick(input: {
+  pickId: string;
+  closeDate: string;            // YYYY-MM-DD, America/New_York
+  barrelType: string;
+  isHalf: boolean;
+  notes: string;
+  accountId: string | null;
+  addKpi: boolean;
+  kpiType: string;
+  creditTo: string | null;
+  soldStatus: 'sold' | 'unsold';
+  displayType: string | null;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.closeDate)) return { ok: false, error: 'Pick a close date.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('barrel_pick_close_out', {
+    p_pick_id: input.pickId,
+    p_close_date: input.closeDate,
+    p_barrel_type: input.barrelType,
+    p_is_half: input.isHalf,
+    p_notes: input.notes.slice(0, 2000),
+    p_account_id: input.accountId,
+    p_add_kpi: input.addKpi,
+    p_kpi_type: input.kpiType,
+    p_credit_to: input.creditTo,
+    p_sold_status: input.soldStatus,
+    p_display_type: input.displayType,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/barrel-picks');
+  revalidatePath('/admin/kpi');
+  revalidatePath('/visits');
+  return { ok: true };
+}
+
+export async function reopenBarrelPick(pickId: string, removeKpi: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('barrel_pick_reopen', { p_pick_id: pickId, p_remove_kpi: removeKpi });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/barrel-picks');
+  revalidatePath('/admin/kpi');
+  revalidatePath('/visits');
+  return { ok: true };
+}
+
+/** For showing admin-only controls (Reopen). The database enforces it again. */
+export async function viewerIsAdmin(): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc('is_admin');
+  return data === true;
 }

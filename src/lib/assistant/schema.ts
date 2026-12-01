@@ -48,7 +48,9 @@ visit_kpis (id uuid, visit_id uuid FK visit_logs,
   This is the CURRENT KPI table. A legacy visit_logs.kpi column also exists and
   UNDERCOUNTS — always use visit_kpis.
   kpi_type 'Barrel Pick' (added Nov 2026) = a rep logged a barrel pick on a visit. It is the rep's
-  KPI only — it is NOT the barrel_picks table (the Barrel Picks module); never join the two.
+  KPI, counted from visit_kpis like every other KPI. Since Dec 2026 a pick closed out in the Barrel Picks
+  module can create its KPI visit (barrel_picks.kpi_visit_id → visit_logs.id, note "Barrel pick closed out: …");
+  count KPIs and payouts from visit_kpis only, never by joining or adding barrel_picks rows.
   KPI PAYOUT RULES (rep bonus, paid quarterly; computed in app code, not stored):
     Menu: $25 sold / $100 unsold, × kpi_quantity
     Feature: $10 sold / $40 unsold, × kpi_quantity
