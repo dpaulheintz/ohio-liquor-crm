@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { loadReqProducts, loadRequisition, requireRetailReqAccess } from '@/lib/retail-requisitions-server';
-import { loadEmailRecipients } from '@/lib/wholesale-forms-server';
+import { loadRetailRequisitionRecipients } from '@/lib/wholesale-forms-server';
 import { todayInNewYork } from '@/lib/date-utils';
 import { RequisitionEditor } from '../requisition-editor';
 
@@ -13,7 +13,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
   if (!UUID_RE.test(id)) notFound();
   const { supabase, access } = await requireRetailReqAccess();
   const [requisition, products, recipients] = await Promise.all([
-    loadRequisition(supabase, id), loadReqProducts(supabase), loadEmailRecipients(supabase),
+    loadRequisition(supabase, id), loadReqProducts(supabase), loadRetailRequisitionRecipients(supabase),
   ]);
   if (!requisition) notFound();
   return (

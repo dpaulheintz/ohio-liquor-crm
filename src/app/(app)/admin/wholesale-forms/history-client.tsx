@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Download, FileCheck2, Loader2, Paperclip, Plus, Search } from 'lucide-react';
+import { CreditCard, Download, FileCheck2, Loader2, Paperclip, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
@@ -54,7 +54,7 @@ export function HistoryClient({ forms, customers }: { forms: HistoryForm[]; cust
       if (to && f.sales_date > to) return false;
       if (customer && f.customer_id !== customer) return false;
       if (warehouse && whName(f) !== warehouse) return false;
-      if (term && ![f.description, f.recipient_name, f.account_number, f.recipient_city, f.notes].some((v) => v?.toLowerCase().includes(term))) return false;
+      if (term && ![f.description, f.recipient_name, f.account_number, f.recipient_city, f.notes, f.payment_note].some((v) => v?.toLowerCase().includes(term))) return false;
       return true;
     });
   }, [forms, from, to, customer, warehouse, q]);
@@ -66,11 +66,11 @@ export function HistoryClient({ forms, customers }: { forms: HistoryForm[]; cust
   );
 
   function exportCsv() {
-    const header = ['Sales Date', 'Warehouse', 'Description', 'Recipient', 'Account #', 'Customer ID#', 'Type', 'City', 'Bottles', 'Receipt Total', 'Status', 'Last Sent', 'Signed Copy', 'Notes'];
+    const header = ['Sales Date', 'Warehouse', 'Description', 'Recipient', 'Account #', 'Customer ID#', 'Type', 'City', 'Bottles', 'Receipt Total', 'Status', 'Last Sent', 'Signed Copy', 'Payment Note', 'Notes'];
     const rows = filtered.map((f) => [
       f.sales_date, whName(f), f.description, f.recipient_name, f.account_number,
       f.customer_id_number, f.account_type, f.recipient_city, f.total_bottles, centsPlain(f.receipt_total_cents), f.status,
-      f.last_sent_at ?? '', f.signed_copy_path ? 'Yes' : 'No', f.notes,
+      f.last_sent_at ?? '', f.signed_copy_path ? 'Yes' : 'No', f.payment_note, f.notes,
     ]);
     const csv = [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
     const a = document.createElement('a');
@@ -176,7 +176,14 @@ export function HistoryClient({ forms, customers }: { forms: HistoryForm[]; cust
               <tr key={f.id} onClick={() => router.push(`${WHOLESALE_FORMS_PATH}/${f.id}`)} className="cursor-pointer hover:bg-muted/40">
                 <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatSalesDate(f.sales_date)}</td>
                 <td className="px-3 py-2.5 max-w-[200px] truncate" title={f.description ?? undefined}>{f.description ?? <span className="text-muted-foreground">—</span>}</td>
-                <td className="px-3 py-2.5 font-medium">{f.recipient_name ?? <span className="text-muted-foreground">—</span>}</td>
+                <td className="px-3 py-2.5 font-medium">
+                  {f.recipient_name ?? <span className="text-muted-foreground">—</span>}
+                  {f.payment_note && (
+                    <span className="mt-0.5 flex max-w-[240px] items-center gap-1 truncate text-[11px] font-normal text-amber-800 dark:text-amber-300" title={`Payment: ${f.payment_note}`} data-list-payment>
+                      <CreditCard className="h-3 w-3 shrink-0" /> {f.payment_note}
+                    </span>
+                  )}
+                </td>
                 <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">{whName(f) || '—'}</td>
                 <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{f.account_number ?? '—'}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{f.total_bottles}</td>

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { saveEmailRecipients, saveWarehouse, type WarehouseInput } from '@/app/actions/wholesale-forms';
+import { saveEmailRecipients, saveRetailRequisitionRecipients, saveWarehouse, type ActionResult, type WarehouseInput } from '@/app/actions/wholesale-forms';
 import type { WholesaleWarehouse } from '@/lib/wholesale-forms';
 
 const FIELDS: { key: keyof WarehouseInput; label: string; hint?: string }[] = [
@@ -20,7 +20,7 @@ const FIELDS: { key: keyof WarehouseInput; label: string; hint?: string }[] = [
   { key: 'a3a_email', label: 'A-3a email address' },
 ];
 
-export function SettingsClient({ warehouses, recipients }: { warehouses: WholesaleWarehouse[]; recipients: string[] }) {
+export function SettingsClient({ warehouses, recipients, retailRecipients }: { warehouses: WholesaleWarehouse[]; recipients: string[]; retailRecipients: string[] }) {
   return (
     <div className="space-y-8">
       <section className="space-y-3">
@@ -34,7 +34,16 @@ export function SettingsClient({ warehouses, recipients }: { warehouses: Wholesa
           {warehouses.map((w) => <WarehouseCard key={w.id} warehouse={w} />)}
         </div>
       </section>
-      <RecipientsCard recipients={recipients} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <RecipientsCard
+          id="recipients" title="Wholesale form recipients" recipients={recipients} save={saveEmailRecipients}
+          hint="Finalized wholesale forms are emailed (PDF attached) to these addresses when someone taps Send."
+        />
+        <RecipientsCard
+          id="retail-recipients" title="Retail requisition recipients" recipients={retailRecipients} save={saveRetailRequisitionRecipients}
+          hint="Retail requisitions are emailed (PDF attached) to these addresses when someone taps Send."
+        />
+      </div>
     </div>
   );
 }
@@ -76,29 +85,29 @@ function WarehouseCard({ warehouse }: { warehouse: WholesaleWarehouse }) {
   );
 }
 
-function RecipientsCard({ recipients }: { recipients: string[] }) {
+function RecipientsCard({ id, title, hint, recipients, save }: { id: string; title: string; hint: string; recipients: string[]; save: (list: string[]) => Promise<ActionResult> }) {
   const router = useRouter();
   const [text, setText] = useState(recipients.join('\n'));
   const [saving, setSaving] = useState(false);
 
   async function submit() {
     setSaving(true);
-    const res = await saveEmailRecipients(text.split(/[\n,;]+/));
+    const res = await save(text.split(/[\n,;]+/));
     setSaving(false);
     if (!res.ok) return toast.error(res.error);
-    toast.success('Recipients saved');
+    toast.success(`${title} saved`);
     router.refresh();
   }
 
   return (
-    <section className="max-w-xl space-y-3">
+    <section className="space-y-3" data-recipients={id}>
       <div>
-        <h2 className="font-serif text-lg font-semibold">Send recipients</h2>
-        <p className="text-sm text-muted-foreground">Finalized wholesale forms and retail requisitions are emailed (PDF attached) to these addresses when someone taps Send.</p>
+        <h2 className="font-serif text-lg font-semibold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
       <div className="rounded-xl border bg-card p-5 space-y-3">
-        <Label htmlFor="recipients">One email per line</Label>
-        <Textarea id="recipients" value={text} onChange={(e) => setText(e.target.value)} rows={3} className="font-mono text-sm" />
+        <Label htmlFor={id}>One email per line</Label>
+        <Textarea id={id} value={text} onChange={(e) => setText(e.target.value)} rows={Math.max(3, recipients.length + 1)} className="font-mono text-sm" />
         <div className="flex justify-end">
           <Button onClick={submit} disabled={saving}>{saving && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}Save recipients</Button>
         </div>

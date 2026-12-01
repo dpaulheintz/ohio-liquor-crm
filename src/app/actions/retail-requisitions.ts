@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { sendEmailStrict } from '@/lib/email';
-import { loadEmailRecipients } from '@/lib/wholesale-forms-server';
+import { loadRetailRequisitionRecipients } from '@/lib/wholesale-forms-server';
 import { DESCRIPTION_MAX, cleanDescription } from '@/lib/wholesale-forms';
 import { loadRequisition, renderRequisitionPdf, requireRetailReqAccess } from '@/lib/retail-requisitions-server';
 import {
@@ -162,7 +162,7 @@ export async function sendRequisition(id: string, opts: { testToMe?: boolean } =
     if (!req) return { ok: false, error: 'Requisition not found.' };
     if (req.status !== 'final') return { ok: false, error: 'Finalize the requisition before sending it.' };
 
-    let recipients = await loadEmailRecipients(supabase);
+    let recipients = await loadRetailRequisitionRecipients(supabase);
     if (opts.testToMe) {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user?.email) return { ok: false, error: 'Your account has no email address.' };

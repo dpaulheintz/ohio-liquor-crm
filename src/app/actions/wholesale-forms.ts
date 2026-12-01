@@ -5,15 +5,18 @@ import { loadEmailRecipients, loadForm, renderFormPdf, requireWholesaleAccess } 
 import { sendEmailStrict } from '@/lib/email';
 import {
   DESCRIPTION_MAX,
+  PAYMENT_NOTE_MAX,
   WHOLESALE_BUCKET,
   WHOLESALE_FORMS_PATH,
   cleanDescription,
+  cleanPaymentNote,
   emailSubject,
   formatCents,
   isEmail,
   type AccountType,
   type CustomLineInput,
   type FormStatus,
+  wholesaleEmailBody,
 } from '@/lib/wholesale-forms';
 
 export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
@@ -50,6 +53,8 @@ export interface SaveFormInput {
   notes: string;
   /** Optional, ≤ 60 chars; goes in the email subject (not printed on the form). */
   description?: string;
+  /** Optional, ≤ 200 chars, for accounting; bold at the top of the email (not printed on the form). */
+  paymentNote?: string;
 }
 
 function revalidate() {
@@ -92,6 +97,7 @@ export async function saveWholesaleForm(input: SaveFormInput): Promise<ActionRes
     if (input.customerId && !UUID_RE.test(input.customerId)) return { ok: false, error: 'Invalid wholesaler.' };
     if (input.warehouseId && !UUID_RE.test(input.warehouseId)) return { ok: false, error: 'Invalid warehouse.' };
     if ((input.description ?? '').trim().length > DESCRIPTION_MAX) return { ok: false, error: `Keep the description to ${DESCRIPTION_MAX} characters.` };
+    if ((input.paymentNote ?? '').trim().length > PAYMENT_NOTE_MAX) return { ok: false, error: `Keep the payment note to ${PAYMENT_NOTE_MAX} characters.` };
 
     const customLines: CustomLineInput[] = [];
     const toPriceList: CustomLineInput[] = [];
@@ -167,6 +173,7 @@ export async function saveWholesaleForm(input: SaveFormInput): Promise<ActionRes
         customer_id_number: r.customer_id_number,
         notes: input.notes,
         description: cleanDescription(input.description),
+        payment_note: cleanPaymentNote(input.paymentNote),
         warehouse_id: input.warehouseId ?? '',
         custom_lines: customLines,
       },
@@ -377,7 +384,6 @@ export async function deleteWholesaleForm(formId: string): Promise<ActionResult>
 
 // ─── Send by email ────────────────────────────────────────────────────────────
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export async function getEmailRecipients(): Promise<string[]> {
   const { supabase } = await requireWholesaleAccess();
@@ -403,13 +409,13 @@ export async function sendWholesaleForm(formId: string, opts: { testToMe?: boole
     const subject = emailSubject(form.recipient_name, form.sales_date, form.receipt_total_cents, form.description);
     const warehouse = form.settings_snapshot?.warehouse_name ?? form.settings_snapshot?.warehouse_label ?? 'Grandview';
     const summary = `${warehouse} warehouse · ${form.total_bottles} bottle${form.total_bottles === 1 ? '' : 's'} · ${formatCents(form.receipt_total_cents)} · completed by ${form.completed_by_name ?? '—'}`;
-    const desc = cleanDescription(form.description);
+    const body = wholesaleEmailBody({ paymentNote: form.payment_note, description: form.description, summary });
 
     await sendEmailStrict({
       to: recipients,
       subject,
-      text: `${desc ? `${desc}\n` : ''}${summary}\n\nThe wholesale form PDF is attached.`,
-      html: `${desc ? `<p><strong>${esc(desc)}</strong></p>` : ''}<p>${esc(summary)}</p><p>The wholesale form PDF is attached.</p>`,
+      text: body.text,
+      html: body.html,
       fromName: 'High Bank Wholesale Forms',
       attachments: [{ filename, content: Buffer.from(bytes), contentType: 'application/pdf' }],
     });
@@ -462,7 +468,15 @@ export async function saveWarehouse(id: string, input: WarehouseInput): Promise<
   }
 }
 
+export async function saveRetailRequisitionRecipients(recipients: string[]): Promise<ActionResult> {
+  return saveRecipientList('retail_requisition_recipients', recipients);
+}
+
 export async function saveEmailRecipients(recipients: string[]): Promise<ActionResult> {
+  return saveRecipientList('email_recipients', recipients);
+}
+
+async function saveRecipientList(column: 'email_recipients' | 'retail_requisition_recipients', recipients: string[]): Promise<ActionResult> {
   try {
     const list = [...new Set((recipients ?? []).map((r) => String(r).trim().toLowerCase()).filter(Boolean))];
     if (list.length === 0) return { ok: false, error: 'Add at least one recipient.' };
@@ -472,7 +486,7 @@ export async function saveEmailRecipients(recipients: string[]): Promise<ActionR
     const { supabase, access } = await requireWholesaleAccess({ adminOnly: true });
     const { data, error } = await supabase
       .from('wholesale_form_settings')
-      .update({ email_recipients: list, updated_by: access.userId })
+      .update({ [column]: list, updated_by: access.userId })
       .eq('id', true)
       .select('id');
     if (error) return { ok: false, error: friendly(error) };

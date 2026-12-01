@@ -75,6 +75,8 @@ export interface WholesaleForm extends RecipientSnapshot {
   notes: string | null;
   /** Short label for the email subject ("NEO Barrel Pick"); not printed on the official form. */
   description: string | null;
+  /** How the customer will pay, for accounting ("Paying via Fintech"). Top of the email, never on the PDF. */
+  payment_note: string | null;
   source: 'app' | 'imported_scan';
   signed_copy_path: string | null;
   settings_snapshot: WholesaleSettings | null;
@@ -125,6 +127,24 @@ export interface CustomLineInput {
 }
 
 export const DEFAULT_EMAIL_RECIPIENTS = ['msmith@highbankco.com', 'dsprequest@highbankco.com'];
+
+/** Optional payment note on Wholesale Forms, for accounting. */
+export const PAYMENT_NOTE_MAX = 200;
+export const PAYMENT_NOTE_CHIPS = ['Paying via Fintech'] as const;
+/** Trimmed, single-line, ≤ 200 chars; '' when blank. */
+export const cleanPaymentNote = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, PAYMENT_NOTE_MAX);
+
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The wholesale form email body. A payment note goes first, in bold, so accounting sees it before anything else. */
+export function wholesaleEmailBody(p: { paymentNote?: string | null; description?: string | null; summary: string }): { text: string; html: string } {
+  const pay = cleanPaymentNote(p.paymentNote);
+  const desc = cleanDescription(p.description);
+  return {
+    text: `${pay ? `PAYMENT: ${pay}\n\n` : ''}${desc ? `${desc}\n` : ''}${p.summary}\n\nThe wholesale form PDF is attached.`,
+    html: `${pay ? `<p style="font-size:16px"><strong>Payment: ${escHtml(pay)}</strong></p>` : ''}${desc ? `<p><strong>${escHtml(desc)}</strong></p>` : ''}<p>${escHtml(p.summary)}</p><p>The wholesale form PDF is attached.</p>`,
+  };
+}
 
 /** Optional one-line description on Wholesale Forms and Retail Requisitions (goes in the email subject). */
 export const DESCRIPTION_MAX = 60;

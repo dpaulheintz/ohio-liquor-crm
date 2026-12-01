@@ -16,6 +16,8 @@ import { deleteWholesaleForm, getLastOrderQuantities, saveWholesaleForm, sendWho
 import {
   DESCRIPTION_MAX,
   DESCRIPTION_PLACEHOLDER,
+  PAYMENT_NOTE_CHIPS,
+  PAYMENT_NOTE_MAX,
   WHOLESALE_FORMS_PATH,
   emailSubject,
   formatCents,
@@ -140,6 +142,7 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
   );
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [paymentNote, setPaymentNote] = useState(initial?.payment_note ?? '');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState<null | 'draft' | 'final' | 'repeat' | 'send' | 'test' | 'share' | 'delete'>(null);
@@ -262,6 +265,7 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
         warehouseId,
         notes,
         description,
+        paymentNote,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -385,6 +389,11 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
           <ul className="space-y-1 text-sm font-medium">
             {recipients.map((r) => <li key={r} className="font-mono">{r}</li>)}
           </ul>
+          {(initial?.payment_note ?? '').trim() && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" data-email-payment>
+              Top of the email: <strong>Payment: {initial!.payment_note}</strong>
+            </p>
+          )}
           <p className="text-xs text-muted-foreground" data-email-subject>Subject: <span className="font-medium text-foreground">{emailSubject(recipient.name || null, salesDate, totalCents, initial?.description)}</span></p>
           {lastSentAt && <p className="text-xs text-muted-foreground">Already sent {formatSentAt(lastSentAt)} — this sends it again.</p>}
           <DialogFooter className="gap-2">
@@ -620,6 +629,29 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
           <Button variant="outline" size="sm" onClick={() => setCustomRows((rows) => [...rows, newCustomRow()])}>
             <Plus className="h-4 w-4 mr-1.5" /> Add item
           </Button>
+        </div>
+      </section>
+
+      {/* Payment note: for accounting. Bold at the top of the email; never printed on the state's form. */}
+      <section className="rounded-xl border bg-card p-4 sm:p-5 space-y-2" data-payment-note>
+        <Label htmlFor="payment-note">Payment note <span className="text-muted-foreground font-normal">(optional · for accounting, top of the email, not on the form)</span></Label>
+        <Input
+          id="payment-note" value={paymentNote} maxLength={PAYMENT_NOTE_MAX} placeholder="How will they pay? e.g. Paying via Fintech" className={inputCls}
+          onChange={(e) => setPaymentNote(e.target.value.replace(/[\r\n]+/g, ' '))}
+        />
+        <div className="flex flex-wrap gap-2">
+          {PAYMENT_NOTE_CHIPS.map((chip) => (
+            <button
+              key={chip} type="button" onClick={() => setPaymentNote(chip)} aria-pressed={paymentNote.trim() === chip}
+              className={cn(
+                'min-h-9 rounded-full border px-3 text-sm transition-colors',
+                paymentNote.trim() === chip ? 'border-[#C8102E] bg-[#C8102E]/10 text-[#C8102E] font-medium' : 'hover:bg-muted',
+              )}
+            >
+              {chip}
+            </button>
+          ))}
+          {paymentNote && <button type="button" onClick={() => setPaymentNote('')} className="min-h-9 px-2 text-sm text-muted-foreground hover:text-foreground">Clear</button>}
         </div>
       </section>
 

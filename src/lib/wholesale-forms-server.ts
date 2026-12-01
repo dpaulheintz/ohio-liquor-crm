@@ -40,7 +40,7 @@ export async function requireWholesaleAccess(opts: { adminOnly?: boolean } = {})
 const FORM_COLUMNS = `
   id, sales_date, customer_id, warehouse_id, recipient_name, recipient_address_line1, recipient_city, recipient_state,
   recipient_zip, recipient_phone, account_type, account_number, customer_id_number, total_bottles,
-  receipt_total_cents, status, finalized_at, notes, description, source, signed_copy_path, settings_snapshot, created_at, updated_at,
+  receipt_total_cents, status, finalized_at, notes, description, payment_note, source, signed_copy_path, settings_snapshot, created_at, updated_at,
   completer:profiles!wholesale_forms_completed_by_fkey(full_name, email),
   sends:wholesale_form_sends(sent_at)
 `;
@@ -138,6 +138,14 @@ export async function loadSettings(supabase: Supabase): Promise<WholesaleSetting
   return warehouseSnapshot(w);
 }
 
+/** Retail Requisitions have their own list (they used to share the wholesale one). */
+export async function loadRetailRequisitionRecipients(supabase: Supabase): Promise<string[]> {
+  const { data, error } = await supabase.from('wholesale_form_settings').select('retail_requisition_recipients').single();
+  if (error) throw new Error(error.message);
+  return data.retail_requisition_recipients?.length ? data.retail_requisition_recipients : DEFAULT_EMAIL_RECIPIENTS;
+}
+
+/** Wholesale Forms recipients (Settings → Send recipients). */
 export async function loadEmailRecipients(supabase: Supabase): Promise<string[]> {
   const { data, error } = await supabase.from('wholesale_form_settings').select('email_recipients').single();
   if (error) throw new Error(error.message);
