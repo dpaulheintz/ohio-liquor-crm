@@ -33,7 +33,8 @@ export function FraudTrainingClient({ quarter, quarters, attempts, cards }: { qu
     const best = new Map<string, FraudAttemptRow>();
     for (const a of rows) {
       const b = best.get(personKey(a));
-      const better = !b || (a.passed && !b.passed) || (a.passed === b.passed && (a.score > b.score || (a.score === b.score && a.completed_at < b.completed_at)));
+      // compare by percent, not score: older attempts were 30 cards (scores up to ~4,500), newer are 10 (max 1,000)
+      const better = !b || (a.passed && !b.passed) || (a.passed === b.passed && (a.percent > b.percent || (a.percent === b.percent && a.completed_at < b.completed_at)));
       if (better) best.set(personKey(a), a);
     }
     return [...best.values()].sort((x, y) => Number(y.passed) - Number(x.passed) || y.completed_at.localeCompare(x.completed_at));
@@ -43,9 +44,8 @@ export function FraudTrainingClient({ quarter, quarters, attempts, cards }: { qu
     const completed = people.filter((p) => p.passed);
     const perLoc = LOCATIONS.map((l) => ({ ...l, n: completed.filter((p) => p.location === l.value).length }));
     const passRate = rows.length ? Math.round((rows.filter((a) => a.passed).length / rows.length) * 100) : null;
-    const avgScore = people.length ? Math.round(people.reduce((s, p) => s + p.score, 0) / people.length) : null;
     const avgPct = people.length ? Math.round(people.reduce((s, p) => s + p.percent, 0) / people.length) : null;
-    return { completed: completed.length, perLoc, passRate, avgScore, avgPct, attempts: rows.length, people: people.length };
+    return { completed: completed.length, perLoc, passRate, avgPct, attempts: rows.length, people: people.length };
   }, [people, rows]);
 
   const mostMissed = useMemo(() => {
@@ -98,7 +98,7 @@ export function FraudTrainingClient({ quarter, quarters, attempts, cards }: { qu
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {card('Completions', String(stats.completed), `${stats.people} people tried · ${stats.attempts} attempts`)}
         {card('Pass rate', stats.passRate == null ? '—' : `${stats.passRate}%`, 'of all attempts')}
-        {card('Average score', stats.avgScore == null ? '—' : stats.avgScore.toLocaleString('en-US'), stats.avgPct == null ? undefined : `${stats.avgPct}% correct (best attempt per person)`)}
+        {card('Average correct', stats.avgPct == null ? '—' : `${stats.avgPct}%`, 'best attempt per person')}
         <div className="rounded-lg border bg-card p-3">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Completions by location</div>
           <ul className="mt-1 space-y-0.5 text-sm">
@@ -119,7 +119,7 @@ export function FraudTrainingClient({ quarter, quarters, attempts, cards }: { qu
           <table className="w-full text-sm">
             <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th className="px-4 py-2">Name</th><th className="px-3 py-2">Location</th><th className="px-3 py-2 text-right">Score</th>
+                <th className="px-4 py-2">Name</th><th className="px-3 py-2">Location</th><th className="px-3 py-2 text-right">Correct</th>
                 <th className="px-3 py-2">Badge</th><th className="px-3 py-2">Passed</th><th className="px-3 py-2">Date / time (ET)</th><th className="px-3 py-2">Code</th>
               </tr>
             </thead>
@@ -128,7 +128,7 @@ export function FraudTrainingClient({ quarter, quarters, attempts, cards }: { qu
                 <tr key={a.id}>
                   <td className="px-4 py-2 font-medium">{a.first_name} {a.last_name}</td>
                   <td className="px-3 py-2">{locationLabel(a.location)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{a.score.toLocaleString('en-US')} <span className="text-muted-foreground">· {Math.floor(a.percent)}%</span></td>
+                  <td className="px-3 py-2 text-right tabular-nums">{a.correct_count}/{a.total_count} <span className="text-muted-foreground">· {Math.floor(a.percent)}% · {a.score.toLocaleString('en-US')} pts</span></td>
                   <td className="px-3 py-2">{a.badge}</td>
                   <td className="px-3 py-2">{a.passed ? <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">Passed</span> : <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Not yet</span>}</td>
                   <td className="whitespace-nowrap px-3 py-2">{fmtWhen(a.completed_at)}</td>

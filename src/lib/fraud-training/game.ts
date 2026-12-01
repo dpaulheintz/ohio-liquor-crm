@@ -1,7 +1,9 @@
 // "Scam or Legit?" — shared game rules (used by the phone and by the server, so grading matches).
 import { CARDS, ROUNDS, type Answer, type FraudCard } from './cards';
 
-export const CARDS_PER_ROUND = 6;
+export const CARDS_PER_ROUND = 2;
+export const TOTAL_CARDS = 10; // 2 per round × 5 rounds
+export const PASS_CORRECT = 8;   // 8 of 10
 export const PASS_PERCENT = 80;
 export const TRAINING_PATH = '/training/fraud';
 
@@ -25,7 +27,7 @@ export function quarterOf(at: Date = new Date()): string {
 /** "2026-Q4" → "Q4 2026" */
 export const quarterLabel = (q: string) => `${q.slice(5)} ${q.slice(0, 4)}`;
 
-// ─── Dealing: 6 cards per round, 1-2 legit, seeded by quarter + a random nonce ─
+// ─── Dealing: 10 cards, 2 from each round, 2-3 legit, shuffled; seeded by quarter + a random nonce ─
 
 function hashString(s: string): number {
   let h = 2166136261;
@@ -47,57 +49,49 @@ function shuffle<T>(xs: T[], rnd: () => number): T[] {
   return a;
 }
 
-/** The 30 card ids for one play, round by round. */
+/** The 10 card ids for one play: 2 per round (5 rounds), 2 or 3 of them legit (one per chosen round), shuffled. */
 export function dealDeck(quarter: string, nonce: string, cards: FraudCard[] = CARDS): string[] {
   const rnd = mulberry32(hashString(`${quarter}|${nonce}`));
+  const nLegit = rnd() < 0.5 ? 2 : 3;
+  const legitRounds = new Set(shuffle(ROUNDS.map((r) => r.n), rnd).slice(0, nLegit));
   const out: string[] = [];
   for (const r of ROUNDS) {
     const pool = cards.filter((c) => c.round === r.n);
     const legit = shuffle(pool.filter((c) => c.answer === 'legit'), rnd);
     const scam = shuffle(pool.filter((c) => c.answer === 'scam'), rnd);
-    const nLegit = Math.min(legit.length, rnd() < 0.5 ? 1 : 2, CARDS_PER_ROUND);
-    const pick = [...legit.slice(0, nLegit), ...scam.slice(0, CARDS_PER_ROUND - nLegit)];
-    out.push(...shuffle(pick, rnd).map((c) => c.id));
+    const l = legitRounds.has(r.n) && legit.length ? 1 : 0;
+    out.push(...[...legit.slice(0, l), ...scam.slice(0, CARDS_PER_ROUND - l)].map((c) => c.id));
   }
-  return out;
+  return shuffle(out, rnd);
 }
 
 export const cardById = (id: string) => CARDS.find((c) => c.id === id);
 
 // ─── Scoring ──────────────────────────────────────────────────────────────────
-// +100 per correct answer, x1.5 on a streak of 3-4, x2 on 5+, plus a small speed bonus
-// (up to +25 for answering within ~1.5s, fading to 0 at 8s). No countdown timer.
+// +100 per correct answer. No timer, no speed bonus, no multiplier. A streak (3+ in a row) is shown
+// as a flame but doesn't change the score. `ms` is still sent (and stored nowhere) for older clients.
 
 export interface AnswerInput { id: string; answer: Answer; ms: number }
 export interface Graded { id: string; correct: boolean; points: number; streak: number }
 
-export const streakMultiplier = (streak: number) => (streak >= 5 ? 2 : streak >= 3 ? 1.5 : 1);
-export function speedBonus(ms: number): number {
-  const t = Math.max(0, Math.min(ms, 600000));
-  if (t >= 8000) return 0;
-  return Math.round(25 * Math.min(1, (8000 - t) / 6500));
-}
+export const POINTS_PER_CARD = 100;
 
 export function gradeRun(answers: AnswerInput[]): { graded: Graded[]; score: number; correct: number; total: number; percent: number; bestStreak: number } {
   let score = 0, streak = 0, correct = 0, bestStreak = 0;
   const graded = answers.map((a) => {
     const card = cardById(a.id);
     const ok = !!card && card.answer === a.answer;
-    let points = 0;
-    if (ok) {
-      streak++; correct++; bestStreak = Math.max(bestStreak, streak);
-      points = Math.round(100 * streakMultiplier(streak)) + speedBonus(a.ms);
-    } else streak = 0;
-    score += points;
-    return { id: a.id, correct: ok, points, streak };
+    if (ok) { streak++; correct++; bestStreak = Math.max(bestStreak, streak); score += POINTS_PER_CARD; } else streak = 0;
+    return { id: a.id, correct: ok, points: ok ? POINTS_PER_CARD : 0, streak };
   });
   const total = answers.length;
   const percent = total ? Math.round((correct / total) * 10000) / 100 : 0;
   return { graded, score, correct, total, percent, bestStreak };
 }
 
+/** 10/10 Fraud Bouncer · 9 Scam Buster · 8 Sharp Eye · under 8 Rookie. (Older 30-card attempts keep the badge they were given.) */
 export function badgeFor(percent: number): string {
-  if (percent >= 97) return 'Fraud Bouncer';
+  if (percent >= 100) return 'Fraud Bouncer';
   if (percent >= 90) return 'Scam Buster';
   if (percent >= PASS_PERCENT) return 'Sharp Eye';
   return 'Rookie (try again)';

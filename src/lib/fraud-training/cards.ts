@@ -1,8 +1,8 @@
 // "Scam or Legit?" fraud training — the card bank. EDIT THIS FILE to change the game.
 //
 // How it works
-// - 5 rounds. Each play deals 6 cards per round (30 total): 1 or 2 legit, the rest scams, in random
-//   order. The server grades answers from this file, so a change here takes effect on the next deploy.
+// - 5 rounds. Each play deals 2 cards per round (10 total, shuffled together): 2 or 3 legit, the rest
+//   scams. The server grades answers from this file, so a change here takes effect on the next deploy.
 // - Keep about 12 cards per round and about 1 in 4 legit, so people learn not everything is a scam.
 // - Card ids must be unique and should never be reused for a different card (old attempts and the
 //   admin "most missed" list refer to them). To retire a card, delete it; to change one a lot, give it
@@ -56,12 +56,12 @@ export const ROUNDS = [
 ] as const;
 
 export const GOLDEN_RULES = [
-  'Urgency + secrecy + a weird way to pay (gift cards, Zelle, Venmo, Cash App, crypto, Bitcoin ATM, wire) = SCAM.',
-  'Verify using a number you already have. Never the number, link or QR code they give you.',
-  'Adam, Jeff and your managers will never text you asking you to buy gift cards or send money.',
-  'Never share login codes or passwords, and never give anyone remote access to the POS.',
-  'Real inspectors, agents and officers never collect money on the spot. Stay calm, be polite, get a manager.',
-  'When in doubt, stop and get a manager. Nobody ever gets in trouble for checking.',
+  'Urgency + secrecy + a weird way to pay (gift cards, Zelle, Venmo, Cash App, crypto, wire) = scam',
+  'Verify using a number you already have, never the one they give you',
+  'Adam, Jeff, and your managers will never text you asking for gift cards or money',
+  'Never share login codes or passwords, or give anyone remote access',
+  'Real officials never collect money on the spot. Get a manager.',
+  'When in doubt, stop and get a manager. Nobody gets in trouble for checking.',
 ] as const;
 
 export const CARDS: FraudCard[] = [

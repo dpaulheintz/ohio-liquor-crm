@@ -16,30 +16,55 @@ function withLinks(text: string): ReactNode[] {
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
+
+/** A red-flag pin: highlights `text` wherever it appears in a mockup and numbers it (lessons only). */
+export interface Mark { text: string; n: number }
+
+/** Text with links underlined and any marked phrases highlighted with a numbered pin. */
+function rich(text: string, marks: Mark[] = []): ReactNode[] {
+  const hits = marks
+    .map((m) => ({ ...m, at: text.indexOf(m.text) }))
+    .filter((m) => m.text && m.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  if (!hits.length) return withLinks(text);
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const h of hits) {
+    if (h.at < last) continue;
+    if (h.at > last) out.push(...withLinks(text.slice(last, h.at)));
+    out.push(<mark key={`m${h.n}`} className="ft-mark"><span className="ft-pin" aria-label={`Red flag ${h.n}`}>{h.n}</span>{withLinks(h.text)}</mark>);
+    last = h.at + h.text.length;
+  }
+  if (last < text.length) out.push(...withLinks(text.slice(last)));
+  return out;
+}
+
 const initials = (s: string) => {
   const w = s.replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).filter(Boolean);
   return w.length ? (w[0][0] + (w[1]?.[0] ?? '')).toUpperCase() : '#';
 };
 
-export function CardFront({ card }: { card: FraudCard }) {
+type CardLike = Pick<FraudCard, 'format' | 'sender' | 'content' | 'app' | 'from' | 'subject' | 'look' | 'scene'>;
+
+export function CardFront({ card, marks }: { card: CardLike; marks?: Mark[] }) {
   switch (card.format) {
-    case 'text': return <TextThread card={card} />;
-    case 'call': return <IncomingCall card={card} />;
-    case 'email': return <EmailView card={card} />;
-    case 'door': return <DoorScene card={card} />;
-    default: return <FloorScene card={card} />;
+    case 'text': return <TextThread card={card} marks={marks} />;
+    case 'call': return <IncomingCall card={card} marks={marks} />;
+    case 'email': return <EmailView card={card} marks={marks} />;
+    case 'door': return <DoorScene card={card} marks={marks} />;
+    default: return <FloorScene card={card} marks={marks} />;
   }
 }
 
-function TextThread({ card }: { card: FraudCard }) {
+function TextThread({ card, marks }: { card: CardLike; marks?: Mark[] }) {
   const isNumber = /^[+\d(][\d\s()+-]+$/.test(card.sender);
   if (card.app === 'instagram') {
     return (
       <div className="ft-face ft-front">
-        <div className="ft-insta-head"><span className="ft-avatar">{initials(card.sender)}</span>Instagram · {card.sender}</div>
+        <div className="ft-insta-head"><span className="ft-avatar">{initials(card.sender)}</span>Instagram · {rich(card.sender, marks)}</div>
         <div className="ft-sms-body">
           <span className="ft-stamp-time">Today 9:41 PM</span>
-          <div className="ft-bubble">{withLinks(card.content)}</div>
+          <div className="ft-bubble">{rich(card.content, marks)}</div>
         </div>
       </div>
     );
@@ -50,24 +75,24 @@ function TextThread({ card }: { card: FraudCard }) {
     <div className="ft-face ft-front">
       <div className="ft-sms-head">
         <span className="ft-avatar">{isNumber ? <PersonIcon /> : initials(card.sender)}</span>
-        <span className="ft-sms-name">{card.sender}</span>
+        <span className="ft-sms-name">{rich(card.sender, marks)}</span>
       </div>
       <div className="ft-sms-body">
         <span className="ft-stamp-time">{card.app === 'imessage' || group ? 'iMessage' : 'Text Message'} · Today 2:14 PM</span>
-        <div className="ft-bubble">{who && <span className="who">{who}</span>}{withLinks(msg)}</div>
+        <div className="ft-bubble">{who && <span className="who">{who}</span>}{rich(msg, marks)}</div>
       </div>
     </div>
   );
 }
 
-function IncomingCall({ card }: { card: FraudCard }) {
+function IncomingCall({ card, marks }: { card: CardLike; marks?: Mark[] }) {
   return (
     <div className="ft-face ft-front" style={{ background: '#121a2b' }}>
       <div className="ft-call">
         <span className="lbl">Incoming call</span>
-        <span className="name">{card.sender}</span>
-        {card.from && <span className="num">{card.from}</span>}
-        <div className="ft-transcript"><span className="q">They say</span>&ldquo;{card.content}&rdquo;</div>
+        <span className="name">{rich(card.sender, marks)}</span>
+        {card.from && <span className="num">{rich(card.from, marks)}</span>}
+        <div className="ft-transcript"><span className="q">They say</span>&ldquo;{rich(card.content, marks)}&rdquo;</div>
         <div className="ft-callbtns" aria-hidden="true">
           <span style={{ background: '#ff3b30' }}><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z" /></svg></span>
           <span style={{ background: '#34c759' }}><svg viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z" /></svg></span>
@@ -77,37 +102,37 @@ function IncomingCall({ card }: { card: FraudCard }) {
   );
 }
 
-function EmailView({ card }: { card: FraudCard }) {
+function EmailView({ card, marks }: { card: CardLike; marks?: Mark[] }) {
   return (
     <div className="ft-face ft-front">
       <div className="ft-mail-top">‹ Inbox</div>
       <div className="ft-mail-meta">
-        <span className="ft-mail-from">{card.sender}</span>
-        {card.from && <span className="ft-mail-addr">&lt;{card.from}&gt;</span>}
+        <span className="ft-mail-from">{rich(card.sender, marks)}</span>
+        {card.from && <span className="ft-mail-addr">&lt;{rich(card.from, marks)}&gt;</span>}
         <span className="ft-mail-addr">To: me · 8:02 AM</span>
-        {card.subject && <span className="ft-mail-subj">{card.subject}</span>}
+        {card.subject && <span className="ft-mail-subj">{rich(card.subject, marks)}</span>}
       </div>
-      <div className="ft-mail-body">{withLinks(card.content)}</div>
+      <div className="ft-mail-body">{rich(card.content, marks)}</div>
     </div>
   );
 }
 
-function DoorScene({ card }: { card: FraudCard }) {
+function DoorScene({ card, marks }: { card: CardLike; marks?: Mark[] }) {
   return (
     <div className="ft-face ft-front ft-scene">
       <div className="ft-scene-art"><Person look={card.look ?? 'casual'} /></div>
       <div className="ft-scene-who">At the host stand · {card.sender}</div>
-      <div className="ft-speech">&ldquo;{card.content}&rdquo;</div>
+      <div className="ft-speech">&ldquo;{rich(card.content, marks)}&rdquo;</div>
     </div>
   );
 }
 
-function FloorScene({ card }: { card: FraudCard }) {
+function FloorScene({ card, marks }: { card: CardLike; marks?: Mark[] }) {
   return (
     <div className="ft-face ft-front ft-scene">
       <div className="ft-scene-art"><FloorArt scene={card.scene ?? 'receipt'} /></div>
       <div className="ft-scene-who">On the floor · {card.sender}</div>
-      <div className="ft-scene-text">{card.content}</div>
+      <div className="ft-scene-text">{rich(card.content, marks)}</div>
     </div>
   );
 }

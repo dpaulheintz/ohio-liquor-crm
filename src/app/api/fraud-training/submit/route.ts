@@ -2,16 +2,16 @@
 //
 // The page sends the run token (which lists the dealt cards), the answers and the player's name and
 // location. Grading happens here from src/lib/fraud-training/cards.ts, so stored scores can be trusted.
-// Order: rate limit (10 / 10 min) → token → answers match the dealt cards → minimum play time →
+// Order: rate limit (10 / 10 min) → token (exactly 10 dealt cards) → answers match the dealt cards, in order → minimum play time →
 // name + location → grade → insert (one record per run).
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { LOCATIONS, badgeFor, cleanName, gradeRun, passed, type AnswerInput, type SubmitResult } from '@/lib/fraud-training/game';
+import { LOCATIONS, TOTAL_CARDS, badgeFor, cleanName, gradeRun, passed, type AnswerInput, type SubmitResult } from '@/lib/fraud-training/game';
 import { completionCode, underRateLimit, verifyRunToken } from '@/lib/fraud-training/server';
 
 export const dynamic = 'force-dynamic';
 
-const MIN_SECONDS = 30; // nobody reads 30 cards faster than this
+const MIN_SECONDS = 15; // nobody reads 10 cards and their explanations faster than this
 const bad = (status = 400, error?: string) => NextResponse.json({ ok: false, ...(error ? { error } : {}) }, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request: NextRequest) {
@@ -27,6 +27,8 @@ export async function POST(request: NextRequest) {
   const now = Date.now();
   const run = verifyRunToken(body.token, now);
   if (!run) return bad(400, 'This game expired. Tap Play again to start a fresh one.');
+  // Only the current 10-card format is accepted (a 30-card token from before the update is treated as expired).
+  if (run.ids.length !== TOTAL_CARDS) return bad(400, 'This game expired. Tap Play again to start a fresh one.');
 
   const answers = Array.isArray(body.answers) ? (body.answers as AnswerInput[]) : [];
   if (answers.length !== run.ids.length) return bad();
