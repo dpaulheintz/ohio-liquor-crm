@@ -91,6 +91,7 @@ export function CloseOutDialog({ pick, open, onOpenChange, onDone }: { pick: Bar
       });
       if (!r.ok) { setError(r.error); return; }
       toast.success(kpiOn ? `Closed out · ${fmtPayout(payout)} KPI to ${personName(person)}` : 'Closed out');
+      if (r.notifyFailed) toast.warning('Notification failed to send');
       onOpenChange(false);
       onDone();
     });
@@ -194,6 +195,7 @@ export function ReopenDialog({ pick, open, onOpenChange, onDone }: { pick: Barre
     const r = await reopenBarrelPick(pick.id, removeKpi);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success(removeKpi && kpi ? `Reopened · KPI removed (${fmtPayout(kpi.payout)} to ${kpi.person})` : 'Reopened');
+    if (r.notifyFailed) toast.warning('Notification failed to send');
     onOpenChange(false);
     onDone();
   });

@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { notifyBarrelPickStageChange } from '@/lib/barrel-pick-notify';
 import {
   BARREL_DEFAULTS,
   CHECKLIST_STEPS,
@@ -213,13 +214,15 @@ export async function updateBarrelPick(id: string, updates: {
   delivery_date?: string | null;
   rep_id?: string | null;
   account_id?: string | null;
-}) {
+}): Promise<{ notifyFailed: boolean }> {
   if (updates.status === 'closed') throw new Error('Use Close out to close a pick.');
   const supabase = await createClient();
+  let oldStage: string | null = null;
   if (updates.status) {
     // a closed pick only leaves 'closed' through Reopen (which also handles its KPI)
     const { data: cur } = await supabase.from('barrel_picks').select('status').eq('id', id).single();
     if (cur?.status === 'closed') throw new Error('This pick is closed. Reopen it first.');
+    oldStage = cur?.status ?? null;
   }
   const { error } = await supabase
     .from('barrel_picks')
@@ -227,10 +230,39 @@ export async function updateBarrelPick(id: string, updates: {
     .eq('id', id);
   if (error) throw error;
   revalidatePath('/admin/barrel-picks');
+  // Saved. Only a real stage change emails the team; other fields never do.
+  if (updates.status && oldStage && oldStage !== updates.status) {
+    const n = await notifyBarrelPickStageChange(supabase, { pickId: id, oldStage, newStage: updates.status });
+    return { notifyFailed: !n.ok };
+  }
+  return { notifyFailed: false };
 }
 
 export async function updateBarrelPickStatus(id: string, status: PipelineStage) {
   return updateBarrelPick(id, { status });
+}
+
+/** Stage-change emails sent for a pick, newest first. */
+export async function getBarrelPickNotifications(pickId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('barrel_pick_notifications')
+    .select('id, old_stage, new_stage, recipients, status, error, sent_at, mover:profiles!barrel_pick_notifications_moved_by_fkey(full_name, email)')
+    .eq('barrel_pick_id', pickId)
+    .order('sent_at', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (data ?? []).map((r: any) => ({
+    id: r.id as string,
+    old_stage: r.old_stage as string,
+    new_stage: r.new_stage as string,
+    recipients: (r.recipients ?? []) as string[],
+    status: r.status as 'sent' | 'failed',
+    error: r.error as string | null,
+    sent_at: r.sent_at as string,
+    moved_by: r.mover ? (r.mover.full_name || r.mover.email) as string : null,
+  }));
 }
 
 export async function toggleBarrelPickFlag(id: string, flag: 'labels_ordered' | 'paid', value: boolean) {
@@ -340,9 +372,10 @@ export async function closeOutBarrelPick(input: {
   creditTo: string | null;
   soldStatus: 'sold' | 'unsold';
   displayType: string | null;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true; notifyFailed: boolean } | { ok: false; error: string }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.closeDate)) return { ok: false, error: 'Pick a close date.' };
   const supabase = await createClient();
+  const { data: before } = await supabase.from('barrel_picks').select('status').eq('id', input.pickId).single();
   const { error } = await supabase.rpc('barrel_pick_close_out', {
     p_pick_id: input.pickId,
     p_close_date: input.closeDate,
@@ -360,17 +393,25 @@ export async function closeOutBarrelPick(input: {
   revalidatePath('/admin/barrel-picks');
   revalidatePath('/admin/kpi');
   revalidatePath('/visits');
-  return { ok: true };
+  const n = before?.status
+    ? await notifyBarrelPickStageChange(supabase, { pickId: input.pickId, oldStage: before.status, newStage: 'closed', closeNotes: input.notes })
+    : { ok: true };
+  return { ok: true, notifyFailed: !n.ok };
 }
 
-export async function reopenBarrelPick(pickId: string, removeKpi: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function reopenBarrelPick(pickId: string, removeKpi: boolean): Promise<{ ok: true; notifyFailed: boolean } | { ok: false; error: string }> {
   const supabase = await createClient();
+  const { data: before } = await supabase.from('barrel_picks').select('status').eq('id', pickId).single();
   const { error } = await supabase.rpc('barrel_pick_reopen', { p_pick_id: pickId, p_remove_kpi: removeKpi });
   if (error) return { ok: false, error: error.message };
   revalidatePath('/admin/barrel-picks');
   revalidatePath('/admin/kpi');
   revalidatePath('/visits');
-  return { ok: true };
+  const { data: after } = await supabase.from('barrel_picks').select('status').eq('id', pickId).single();
+  const n = before?.status && after?.status
+    ? await notifyBarrelPickStageChange(supabase, { pickId, oldStage: before.status, newStage: after.status })
+    : { ok: true };
+  return { ok: true, notifyFailed: !n.ok };
 }
 
 /** For showing admin-only controls (Reopen). The database enforces it again. */

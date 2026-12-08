@@ -10,6 +10,12 @@ export const PIPELINE_STAGES = [
 ] as const;
 export type PipelineStage = typeof PIPELINE_STAGES[number];
 
+export const STAGE_LABELS: Record<PipelineStage, string> = {
+  prospect: 'Prospect', scheduled: 'Scheduled', picked: 'Picked',
+  in_production: 'In Production', ready_for_delivery: 'Ready for Delivery',
+  delivered: 'Delivered', completed: 'Completed', closed: 'Closed', cancelled: 'Cancelled',
+};
+
 /** Stages a pick can be closed out from (everything still open). */
 export const isOpenStage = (s: PipelineStage) => s !== 'closed' && s !== 'cancelled';
 /** Barrel types a pick can be closed out as (TBD isn't allowed when closing). */

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { safeNextPath } from '@/lib/safe-next';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -45,7 +46,7 @@ export default function LoginPage() {
       if (error) {
         toast.error(error.message);
       } else {
-        router.push('/');
+        router.push(safeNextPath(new URLSearchParams(window.location.search).get('next')));
         router.refresh();
       }
     }

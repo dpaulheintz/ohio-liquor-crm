@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isEosOnly } from '@/lib/eos-auth';
+import { safeNextPath } from '@/lib/safe-next';
 
 // Top-level routes of the (app) group (src/app/(app)). EOS-only emails may open only their extra_pages here.
 const CRM_PREFIXES = ['/accounting', '/accounts', '/admin', '/assignments', '/contacts', '/visits'];
@@ -71,17 +72,20 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute = publicRoutes.some((route) => path.startsWith(route));
 
   // Redirect unauthenticated users to login
+  // (?next= brings them back to the page they asked for, e.g. a barrel pick linked from an email)
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();
+    const next = path + request.nextUrl.search;
     url.pathname = '/login';
+    url.search = '';
+    if (path !== '/') url.searchParams.set('next', next);
     return NextResponse.redirect(url);
   }
 
-  // Redirect authenticated users away from login
+  // Redirect authenticated users away from login (to ?next= when there is one)
   if (user && path === '/login') {
-    const url = request.nextUrl.clone();
-    url.pathname = '/';
-    return NextResponse.redirect(url);
+    const dest = new URL(safeNextPath(request.nextUrl.searchParams.get('next')), request.nextUrl.origin);
+    return NextResponse.redirect(dest);
   }
 
   // Check user role for authenticated users accessing app routes

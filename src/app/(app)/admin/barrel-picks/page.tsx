@@ -85,6 +85,21 @@ export default function BarrelPicksPage() {
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
+  // ?pick=<id> (the link in stage-change emails) opens that pick.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('pick');
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) setSelectedId(id);
+  }, []);
+
+  function closeDetail() {
+    setSelectedId(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('pick')) {
+      url.searchParams.delete('pick');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+  }
+
   if (loading || !stats) return <PageSkeleton />;
 
   const statCards = [
@@ -177,7 +192,7 @@ export default function BarrelPicksPage() {
       <BarrelPickDetail
         pickId={selectedId}
         open={!!selectedId}
-        onClose={() => setSelectedId(null)}
+        onClose={closeDetail}
         reps={reps}
         onRefresh={fetchAll}
       />

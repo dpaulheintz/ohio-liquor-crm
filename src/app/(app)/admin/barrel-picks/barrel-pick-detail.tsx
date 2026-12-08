@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select';
 import {
   PIPELINE_STAGES,
+  STAGE_LABELS,
   BARREL_TYPES,
   BARREL_DEFAULTS,
   isOpenStage,
@@ -32,6 +33,7 @@ import {
 } from '@/app/actions/barrel-pick-constants';
 import {
   getBarrelPick,
+  getBarrelPickNotifications,
   updateBarrelPick,
   updateChecklistItem,
   addBarrelPickNote,
@@ -64,12 +66,6 @@ import {
 
 type Rep = { id: string; full_name: string | null; email: string };
 
-const STAGE_LABELS: Record<PipelineStage, string> = {
-  prospect: 'Prospect', scheduled: 'Scheduled', picked: 'Picked',
-  in_production: 'In Production', ready_for_delivery: 'Ready for Delivery',
-  delivered: 'Delivered', completed: 'Completed', closed: 'Closed', cancelled: 'Cancelled',
-};
-
 const STAGE_BADGE_CLASS: Record<PipelineStage, string> = {
   prospect: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   scheduled: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
@@ -100,6 +96,7 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
   const [closingOut, setClosingOut] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [notifications, setNotifications] = useState<Awaited<ReturnType<typeof getBarrelPickNotifications>>>([]);
 
   useEffect(() => { viewerIsAdmin().then(setIsAdmin).catch(() => setIsAdmin(false)); }, []);
 
@@ -107,8 +104,9 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
     if (!pickId) return;
     setLoading(true);
     try {
-      const data = await getBarrelPick(pickId);
+      const [data, sent] = await Promise.all([getBarrelPick(pickId), getBarrelPickNotifications(pickId).catch(() => [])]);
       setPick(data);
+      setNotifications(sent);
     } finally {
       setLoading(false);
     }
@@ -128,8 +126,9 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
   async function handleStatusChange(status: PipelineStage) {
     if (!pick) return;
     try {
-      await updateBarrelPick(pick.id, { status });
+      const r = await updateBarrelPick(pick.id, { status });
       toast.success(`Status updated to ${STAGE_LABELS[status]}`);
+      if (r.notifyFailed) toast.warning('Notification failed to send');
       fetchPick();
       onRefresh();
     } catch (e) {
@@ -262,7 +261,7 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
                 <div className="w-full">
                   <Label className="text-xs text-muted-foreground">Change Status</Label>
                   <Select value={pick.status} onValueChange={v => handleStatusChange(v as PipelineStage)}>
-                    <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-8 text-xs mt-1" aria-label="Change status"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {PIPELINE_STAGES.filter(s => s !== 'closed').map(s => (
                         <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>
@@ -422,6 +421,34 @@ export function BarrelPickDetail({ pickId, open, onClose, reps, onRefresh }: Pro
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">No notes yet</p>
+                  )}
+                </section>
+
+                {/* Stage-change emails */}
+                <section className="space-y-2" data-pick-notifications>
+                  <h3 className="text-sm font-semibold">Notifications</h3>
+                  {notifications.length > 0 ? (
+                    <ul className="space-y-1.5">
+                      {notifications.map(n => (
+                        <li key={n.id} className="rounded-md border px-3 py-2 text-xs" title={n.recipients.join(', ')}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium">
+                              {STAGE_LABELS[n.old_stage as PipelineStage] ?? n.old_stage} → {STAGE_LABELS[n.new_stage as PipelineStage] ?? n.new_stage}
+                            </span>
+                            <span className={cn('shrink-0 font-medium', n.status === 'sent' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400')}>
+                              {n.status === 'sent' ? 'Emailed' : 'Failed'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-muted-foreground">
+                            {n.moved_by ?? 'Unknown'} · {format(parseISO(n.sent_at), 'MMM d, yyyy h:mm a')}
+                            {n.status === 'sent' && n.recipients.length > 0 && ` · to ${n.recipients.length} ${n.recipients.length === 1 ? 'person' : 'people'}`}
+                          </p>
+                          {n.status === 'failed' && n.error && <p className="mt-0.5 text-red-700 dark:text-red-400">{n.error}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No stage-change emails yet</p>
                   )}
                 </section>
               </div>

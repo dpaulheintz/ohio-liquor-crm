@@ -54,8 +54,9 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
   async function handleMove(pickId: string, newStatus: PipelineStage) {
     setMovingId(pickId);
     try {
-      await updateBarrelPickStatus(pickId, newStatus);
+      const r = await updateBarrelPickStatus(pickId, newStatus);
       toast.success(`Moved to ${STAGE_META[newStatus].label}`);
+      if (r.notifyFailed) toast.warning('Notification failed to send');
       onRefresh();
     } catch {
       toast.error('Failed to update status');
@@ -118,6 +119,7 @@ export function BarrelPickBoard({ picks, onRefresh, onSelect }: Props) {
                         isMoving && 'opacity-50'
                       )}
                       onClick={() => onSelect(p.id)}
+                      data-pick-id={p.id}
                     >
                       <p className="font-medium text-sm leading-tight flex items-center gap-1.5">{p.customer_name}{!p.account_id && <GuestTag />}</p>
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
