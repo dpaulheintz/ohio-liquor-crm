@@ -7,6 +7,12 @@ export async function updateSession(request: NextRequest) {
   if (reqPath === '/play' || reqPath.startsWith('/play/')) {
     return NextResponse.next({ request });
   }
+  // Hines Zamboni Ride: public kids rink puzzle. No login, no data, never indexed.
+  if (reqPath === '/zamboni' || reqPath.startsWith('/zamboni/')) {
+    const res = NextResponse.next({ request });
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return res;
+  }
   // Rusty Bucket Arcade sales demo: public, static, no auth. Scoped to exactly this prefix, not all of /demo.
   if (reqPath === '/demo/rusty-bucket-arcade' || reqPath.startsWith('/demo/rusty-bucket-arcade/')) {
     return NextResponse.next({ request });

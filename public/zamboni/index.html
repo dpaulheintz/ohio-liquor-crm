@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1a2e">
+<title>Hines Zamboni Ride</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+/* Hines Zamboni Ride: an ice-rink route puzzle for ages 8 to 12. One self-contained file.
+   Design: arena at night (deep navy) around a bright rink. The only big splash of color during play is
+   the glossy fresh ice spreading behind the machine. Scoreboard type (Bungee) for numbers and titles,
+   Nunito for reading. Red and blue rink lines as the accents; gold only for stars. */
+:root {
+  --night: #0b1a2e; --night-2: #12284a; --steel: #1d3a63; --line: #2c4f80;
+  --snow: #f4f8fc; --mist: #b7c8dc; --frost: #dbe3ea;
+  --red: #d7263d; --blue: #1f5fd1; --gold: #ffc93c; --go: #3cc483; --kick: #f2c230;
+  --display: 'Bungee', 'Arial Black', Impact, sans-serif;
+  --body: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--night); color: var(--snow); font-family: var(--body); font-weight: 800;
+  overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.wrap { width: 100%; max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+/* chunky "puck" buttons with a hard bottom edge */
+.btn { min-height: 60px; width: 100%; border-radius: 18px; background: var(--red); color: #fff; font-family: var(--display); font-size: 26px;
+  letter-spacing: .02em; box-shadow: 0 6px 0 #8f1424; transition: transform .08s ease, box-shadow .08s ease; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #8f1424; }
+.btn.blue { background: var(--blue); box-shadow: 0 6px 0 #123a85; }
+.btn.blue:active { box-shadow: 0 2px 0 #123a85; }
+.btn.ghost { background: var(--night-2); box-shadow: 0 6px 0 #071222; font-size: 20px; color: var(--snow); }
+.btn.ghost:active { box-shadow: 0 2px 0 #071222; }
+.btn:disabled { opacity: .45; }
+.icon { width: 48px; height: 48px; border-radius: 14px; background: var(--night-2); display: grid; place-items: center; box-shadow: 0 4px 0 #071222; }
+.icon svg { width: 24px; height: 24px; }
+.kick { font-family: var(--display); font-size: 13px; letter-spacing: .12em; color: var(--mist); text-transform: uppercase; }
+
+/* title */
+#title { justify-content: space-between; background: radial-gradient(120% 60% at 50% 0%, #1b3c6b 0%, var(--night) 70%); }
+.logo { text-align: center; margin-top: 6px; }
+.logo h1 { margin: 0; font-family: var(--display); font-weight: 400; line-height: .95; font-size: clamp(40px, 12.5vw, 58px); color: #fff;
+  text-shadow: 0 4px 0 var(--blue), 0 8px 0 #0a2a66; }
+.logo h1 span { display: block; color: var(--red); text-shadow: 0 4px 0 #8f1424, 0 8px 0 #4d0a14; }
+.logo p { margin: 12px 0 0; font-size: 18px; color: var(--mist); }
+#titleCanvas { width: 100%; height: 190px; display: block; border-radius: 22px; }
+.row { display: flex; gap: 12px; align-items: center; }
+
+/* level select */
+#levels .wrap { gap: 18px; }
+.topbar { display: flex; align-items: center; gap: 10px; }
+.topbar h2 { margin: 0; flex: 1; font-family: var(--display); font-weight: 400; font-size: 26px; }
+.rink { background: var(--night-2); border-radius: 22px; padding: 14px; box-shadow: inset 0 0 0 2px var(--line); }
+.rink.locked { opacity: .55; }
+.rink header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.rink canvas { width: 76px; height: 54px; flex: none; }
+.rink h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 20px; }
+.rink small { display: block; color: var(--mist); font-size: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.lvl { aspect-ratio: 1 / 1.08; border-radius: 14px; background: var(--snow); color: var(--night); display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; box-shadow: 0 5px 0 var(--mist); font-family: var(--display); font-size: 22px; min-height: 52px; }
+.lvl:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--mist); }
+.lvl .st { display: flex; gap: 1px; }
+.lvl.lock { background: var(--steel); color: var(--mist); box-shadow: 0 5px 0 #0d2240; }
+.star { width: 13px; height: 13px; background: #c6d3e1; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.star.on { background: var(--gold); }
+
+/* game */
+#game { padding-left: 10px; padding-right: 10px; gap: 8px; touch-action: none; }
+.hud { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; margin: 0 auto; }
+.hud .row { gap: 8px; }
+.hud .name { flex: 1; min-width: 0; }
+.hud .name b { display: block; font-family: var(--display); font-weight: 400; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud .name span { font-size: 13px; color: var(--mist); }
+.board { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 6px; background: #050d18; border-radius: 14px; padding: 8px 10px; box-shadow: inset 0 0 0 2px var(--steel); }
+.board .cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.board .lab { font-size: 11px; letter-spacing: .1em; color: var(--mist); text-transform: uppercase; }
+.board .num { font-family: var(--display); font-size: 20px; color: #fff; line-height: 1; }
+.board .num.warn { color: #8fc3ff; }
+.bar { height: 10px; border-radius: 99px; background: var(--steel); overflow: hidden; margin-top: 3px; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #8fd0ff, #fff); border-radius: 99px; transition: width .2s ease; }
+.water { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mist); }
+.water .bar { flex: 1; margin: 0; height: 8px; }
+.water .bar i { background: linear-gradient(90deg, #2f8cff, #8fd0ff); }
+.water.low .bar i { background: linear-gradient(90deg, var(--red), #ff8a8a); }
+.stage { position: relative; flex: 1; min-height: 0; width: 100%; }
+#rink { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+.toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #fff; color: var(--night); font-size: 17px; padding: 10px 16px;
+  border-radius: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.35); width: max-content; max-width: 92%; text-align: center; line-height: 1.25; pointer-events: none;
+  opacity: 0; transition: opacity .2s ease, transform .2s ease; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(2px); }
+.toast.soft { background: #dff0ff; }
+.toast.go { background: var(--go); color: #05301b; }
+.controls { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.controls .btn { min-height: 62px; font-size: 22px; }
+.controls .btn small { font-family: var(--body); font-size: 13px; display: block; opacity: .85; }
+
+/* results + overlays */
+.sheet { position: fixed; inset: 0; background: rgba(5, 13, 24, .72); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.card { width: 100%; max-width: 480px; background: var(--snow); color: var(--night); border-radius: 26px 26px 0 0; padding: 18px 18px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex; flex-direction: column; gap: 12px; max-height: 100%; overflow-y: auto; touch-action: pan-y; animation: up .28s cubic-bezier(.2,.9,.3,1.1); }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.card h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 28px; text-align: center; }
+.card p { margin: 0; font-size: 17px; line-height: 1.35; color: #304766; }
+.bigstars { display: flex; justify-content: center; gap: 10px; }
+.bigstars .star { width: 58px; height: 58px; }
+.bigstars .star.on { animation: pop .45s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop { from { transform: scale(.2) rotate(-30deg); } to { transform: none; } }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat { background: #e4edf6; border-radius: 14px; padding: 8px 10px; text-align: center; }
+.stat b { display: block; font-family: var(--display); font-weight: 400; font-size: 24px; }
+.stat span { font-size: 13px; color: #4b6283; }
+#replay { width: 100%; height: 210px; display: block; background: #0b1a2e; border-radius: 16px; }
+.card .btn.ghost { background: #dde7f1; color: var(--night); box-shadow: 0 6px 0 #b4c4d6; }
+.card .btn.ghost:active { box-shadow: 0 2px 0 #b4c4d6; }
+.howto { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 17px; color: #22385a; }
+.howto li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+.howto .n { width: 34px; height: 34px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-family: var(--display); font-size: 15px; }
+.fact { background: #fff7d6; border-radius: 16px; padding: 12px 14px; font-size: 16px; color: #4a3a05; }
+.fact b { color: #7a5a00; }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 20; }
+.confetti i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
+@keyframes fall { to { transform: translate3d(var(--dx), 110vh, 0) rotate(var(--rot)); } }
+@media (prefers-reduced-motion: reduce) { .card, .bigstars .star.on { animation: none; } .confetti { display: none; } }
+@media (min-height: 760px) { #titleCanvas { height: 230px; } }
+</style>
+</head>
+<body>
+
+<!-- Title -->
+<section class="screen" id="title">
+  <div class="wrap" style="flex:1;justify-content:space-between">
+    <div class="row" style="justify-content:flex-end">
+      <button class="icon" data-sound aria-label="Sound"></button>
+    </div>
+    <div class="logo">
+      <h1>Hines <span>Zamboni</span> Ride</h1>
+      <p><b>Clean</b> every patch of ice. <b>Drive</b> back to the gate.</p>
+    </div>
+    <canvas id="titleCanvas" aria-hidden="true"></canvas>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <button class="btn" id="playBtn">Play</button>
+      <button class="btn ghost" id="howBtn">How to play</button>
+    </div>
+  </div>
+</section>
+
+<!-- Level select -->
+<section class="screen scroll" id="levels" hidden>
+  <div class="wrap">
+    <div class="topbar">
+      <button class="icon" id="levelsBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Pick a rink</h2>
+      <button class="icon" data-sound aria-label="Sound"></button>
+    </div>
+    <div id="rinkList" style="display:flex;flex-direction:column;gap:14px"></div>
+    <p style="margin:4px 0 8px;text-align:center;color:var(--mist);font-size:14px">Get 1 star to unlock the next level.</p>
+  </div>
+</section>
+
+<!-- Game -->
+<section class="screen" id="game" hidden>
+  <div class="hud">
+    <div class="row">
+      <button class="icon" id="gameBack" aria-label="Levels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="name"><b id="hudName">Level 1</b><span id="hudRink">Pond</span></div>
+      <button class="icon" data-sound aria-label="Sound"></button>
+    </div>
+    <div class="board" role="status" aria-live="polite">
+      <div class="cell"><span class="lab">Clean</span><span class="num" id="hudPct">0%</span><div class="bar"><i id="hudBar"></i></div></div>
+      <div class="cell"><span class="lab">Moves</span><span class="num" id="hudMoves">0</span></div>
+      <div class="cell"><span class="lab">Thin ice</span><span class="num" id="hudDouble">0</span></div>
+    </div>
+    <div class="water" id="hudWater" hidden><span>Water</span><div class="bar"><i id="hudWaterBar"></i></div><span id="hudWaterNum"></span></div>
+  </div>
+  <div class="stage">
+    <canvas id="rink" aria-label="Ice rink. Trace your route with your finger, swipe, or use the arrow keys."></canvas>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div class="controls">
+    <button class="btn blue" id="undoBtn" aria-label="Undo"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>Undo</button>
+    <button class="btn ghost" id="restartBtn">Restart</button>
+    <button class="btn ghost" id="hintBtn">Hint</button>
+  </div>
+</section>
+
+<!-- Results -->
+<div class="sheet" id="results" hidden>
+  <div class="card">
+    <h2 id="resTitle">Rink clean!</h2>
+    <div class="bigstars" id="resStars"></div>
+    <p id="resLine" style="text-align:center"></p>
+    <div class="stats">
+      <div class="stat"><b id="resMoves">0</b><span>moves</span></div>
+      <div class="stat"><b id="resDouble">0</b><span>thin ice</span></div>
+    </div>
+    <div>
+      <div class="kick" style="color:#4b6283;margin-bottom:6px">Pro driver's route</div>
+      <canvas id="replay" aria-label="Animated perfect route"></canvas>
+    </div>
+    <button class="btn" id="nextBtn">Next level</button>
+    <div class="row">
+      <button class="btn ghost" id="againBtn">Try again</button>
+      <button class="btn ghost" id="resLevels">Levels</button>
+    </div>
+  </div>
+</div>
+
+<!-- Help + facts -->
+<div class="sheet" id="help" hidden>
+  <div class="card">
+    <h2>How to play</h2>
+    <ul class="howto">
+      <li><span class="n">1</span><span><b>Trace</b> your route. Drag from the machine, tile by tile. Swipes and arrow keys work too.</span></li>
+      <li><span class="n">2</span><span><b>Clean</b> every patch of ice. Scratchy ice turns shiny.</span></li>
+      <li><span class="n">3</span><span><b>Drive</b> back out the gate to finish.</span></li>
+      <li><span class="n">4</span><span><b>Tap</b> Undo any time. It is free!</span></li>
+    </ul>
+    <p><b>Stars:</b> 1 star for a clean rink. 2 stars for 3 or fewer thin-ice spots. 3 stars for a perfect route with none.</p>
+    <div class="fact"><b>Real rule:</b> drivers try not to pass the same spot twice. Too many passes shave the ice too thin. That is why it turns dark blue here.</div>
+    <button class="btn blue" id="helpClose">Got it</button>
+  </div>
+</div>
+<div class="sheet" id="factSheet" hidden>
+  <div class="card">
+    <div class="kick" style="color:#4b6283;text-align:center" id="factKick">New rink</div>
+    <h2 id="factTitle">Youth Rink</h2>
+    <p id="factBody" style="text-align:center"></p>
+    <div class="fact" id="factText"></div>
+    <button class="btn" id="factGo">Let's go</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ═══ Settings: tune the game here ═══════════════════════════════════════════════════════════════════ */
+const CFG = {
+  driveSpeed: 9,          // tiles per second (faster when you trace ahead)
+  hintBudget: 150000,     // solver steps for a hint before giving up (keeps phones snappy)
+  dpr: 2.5,               // max device pixel ratio for the canvas
+  rinks: {
+    pond:  { title: 'The Pond',  short: 'Pond',  blurb: 'Learn lanes and turns.' },
+    youth: { title: 'Youth Rink', short: 'Youth rink', blurb: 'Round corners. Stuff on the ice.' },
+    arena: { title: 'Big Arena', short: 'Big arena', blurb: 'Two gates. Watch your water.' },
+  },
+  facts: {
+    youth: { title: 'Youth Rink', body: 'Rounded corners, and things left on the ice. Drive around them.', fact: '<b>Fun fact:</b> Frank Zamboni built the first ice resurfacer in 1949, in California.' },
+    arena: { title: 'Big Arena', body: 'In one gate, out the other. The last two rinks run on a water tank.', fact: '<b>Fun fact:</b> the water it lays down is hot, about 150°F. Hot water melts into the old ice and freezes smooth.' },
+    done:  { title: 'Pro driver!', body: 'You cleaned every rink. Go back for 3 stars on each one.', fact: '<b>Fun fact:</b> one trip around a big rink adds up to about 3/4 of a mile of driving.' },
+  },
+};
+
+/* LEVELS-START */
+/* GENERATED by scripts/zamboni-levels.mjs (edit levels there, then run it with --write) */
+const LEVELS = [{"n":1,"rink":"pond","name":"First Lap","map":["....","....","....","...."],"gate":{"side":"S","tiles":[[3,1],[3,2]]}},{"n":2,"rink":"pond","name":"Long Lanes","map":["....","....","....","....","...."],"gate":{"side":"S","tiles":[[4,0],[4,1]]}},{"n":3,"rink":"pond","name":"Side Door","map":[".....",".....",".....",".....",".....","....."],"gate":{"side":"W","tiles":[[2,0],[3,0]]}},{"n":4,"rink":"pond","name":"Square Pond","map":["......","......","......","......","......","......"],"gate":{"side":"S","tiles":[[5,3],[5,4]]}},{"n":5,"rink":"pond","name":"Big Pond","map":["......","......","......","......","......","......","......"],"gate":{"side":"E","tiles":[[0,5],[1,5]]}},{"n":6,"rink":"youth","name":"Corner Cut","map":["#....#","......","......","......","......","......","......","#....#"],"gate":{"side":"S","tiles":[[7,1],[7,2]]}},{"n":7,"rink":"youth","name":"Net Check","map":["#....#","..NN..","......","......","......","......","..NN..","#....#"],"gate":{"side":"S","tiles":[[7,3],[7,4]]}},{"n":8,"rink":"youth","name":"Stick Trick","map":["#......#","........","...NN...","........","..K.....","..K.....","........","#......#"],"gate":{"side":"S","tiles":[[7,1],[7,2]]}},{"n":9,"rink":"youth","name":"Cone Zone","map":["#......#","........","...NN...","........","..C..C..","........","........","...NN...","........","#......#"],"gate":{"side":"W","tiles":[[4,0],[5,0]]}},{"n":10,"rink":"youth","name":"Lost Glove","map":["#......#","........","...NN...","...G....","..C..C..","........","...C....","...NN...","........","#......#"],"gate":{"side":"S","tiles":[[9,1],[9,2]]}},{"n":11,"rink":"arena","name":"Big Ice","map":["#......#","........","...NN...","........","........","........","........","........","........","...NN...","........","#......#"],"gate":{"side":"S","tiles":[[11,2]]},"exit":{"side":"N","tiles":[[0,4]]}},{"n":12,"rink":"arena","name":"Two Doors","map":["#.......#",".........","...NNN...",".........",".........",".........",".........",".........",".........","...NNN...",".........","#.......#"],"gate":{"side":"W","tiles":[[6,0]]},"exit":{"side":"E","tiles":[[5,8]]}},{"n":13,"rink":"arena","name":"Gear Bag","map":["#.......#",".........","...NNN...",".........",".KK......",".........",".......C.",".C.......",".........","...NNN...",".........","#.......#"],"gate":{"side":"S","tiles":[[11,2]]},"exit":{"side":"S","tiles":[[11,5]]}},{"n":14,"rink":"arena","name":"Water Watch","water":8,"map":["#.......#",".........","...NNN...",".........",".........","..C...C..",".........",".........","..C...C..",".........",".........","...NNN...",".........","#.......#"],"gate":{"side":"S","tiles":[[13,3]]},"exit":{"side":"N","tiles":[[0,5]]}},{"n":15,"rink":"arena","name":"Last Drop","water":5,"map":["#.......#",".........","...NNN...",".........",".K.......","......G..",".........","...C.....",".........",".....C...",".........","...NNN...",".........","#.......#"],"gate":{"side":"W","tiles":[[6,0]]},"exit":{"side":"E","tiles":[[7,8]]}}];
+const ROUTES = {"1":[[3,1],[3,0],[2,0],[1,0],[0,0],[0,1],[1,1],[2,1],[2,2],[1,2],[0,2],[0,3],[1,3],[2,3],[3,3],[3,2]],"2":[[4,0],[3,0],[2,0],[1,0],[0,0],[0,1],[1,1],[2,1],[3,1],[3,2],[2,2],[1,2],[0,2],[0,3],[1,3],[2,3],[3,3],[4,3],[4,2],[4,1]],"3":[[2,0],[1,0],[0,0],[0,1],[1,1],[2,1],[3,1],[4,1],[4,2],[3,2],[2,2],[1,2],[0,2],[0,3],[0,4],[1,4],[1,3],[2,3],[2,4],[3,4],[3,3],[4,3],[4,4],[5,4],[5,3],[5,2],[5,1],[5,0],[4,0],[3,0]],"4":[[5,3],[5,2],[5,1],[5,0],[4,0],[3,0],[2,0],[1,0],[0,0],[0,1],[1,1],[2,1],[3,1],[4,1],[4,2],[3,2],[2,2],[1,2],[0,2],[0,3],[1,3],[2,3],[3,3],[4,3],[4,4],[3,4],[2,4],[1,4],[0,4],[0,5],[1,5],[2,5],[3,5],[4,5],[5,5],[5,4]],"5":[[0,5],[0,4],[0,3],[0,2],[0,1],[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[6,1],[5,1],[4,1],[3,1],[2,1],[1,1],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[6,3],[5,3],[4,3],[3,3],[2,3],[1,3],[1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[6,5],[5,5],[4,5],[3,5],[2,5],[1,5]],"6":[[7,1],[6,1],[6,0],[5,0],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[2,2],[2,1],[3,1],[4,1],[5,1],[5,2],[4,2],[3,2],[3,3],[2,3],[1,3],[0,3],[0,4],[1,4],[1,5],[2,5],[2,4],[3,4],[3,5],[4,5],[4,4],[4,3],[5,3],[5,4],[5,5],[6,5],[6,4],[7,4],[7,3],[6,3],[6,2],[7,2]],"7":[[7,3],[7,2],[7,1],[6,1],[6,0],[5,0],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[0,3],[0,4],[1,4],[1,5],[2,5],[3,5],[4,5],[4,4],[3,4],[2,4],[2,3],[3,3],[4,3],[4,2],[3,2],[2,2],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[5,5],[6,5],[6,4],[7,4]],"8":[[7,1],[6,1],[6,0],[5,0],[5,1],[4,1],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[2,2],[2,1],[3,1],[3,2],[3,3],[4,3],[5,3],[5,4],[4,4],[3,4],[3,5],[2,5],[1,5],[1,4],[1,3],[0,3],[0,4],[0,5],[0,6],[1,6],[1,7],[2,7],[2,6],[3,6],[3,7],[4,7],[4,6],[4,5],[5,5],[5,6],[5,7],[6,7],[6,6],[7,6],[7,5],[6,5],[6,4],[7,4],[7,3],[6,3],[6,2],[7,2]],"9":[[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[1,3],[0,3],[0,4],[1,4],[1,5],[0,5],[0,6],[1,6],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7],[8,7],[8,6],[9,6],[9,5],[8,5],[7,5],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[2,5],[3,5],[3,4],[4,4],[4,3],[3,3],[3,2],[2,2],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[5,5],[6,5],[6,4],[6,3],[6,2],[7,2],[8,2],[8,3],[8,4],[9,4],[9,3],[9,2],[9,1],[8,1],[8,0],[7,0],[7,1],[6,1],[6,0],[5,0]],"10":[[9,1],[8,1],[8,0],[7,0],[6,0],[5,0],[5,1],[4,1],[4,0],[3,0],[3,1],[3,2],[2,2],[2,1],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[1,3],[0,3],[0,4],[1,4],[1,5],[0,5],[0,6],[1,6],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7],[8,7],[8,6],[9,6],[9,5],[8,5],[7,5],[7,6],[6,6],[6,5],[6,4],[5,4],[5,5],[5,6],[4,6],[3,6],[2,6],[2,5],[3,5],[3,4],[4,4],[4,3],[5,3],[5,2],[6,2],[6,1],[7,1],[7,2],[8,2],[8,3],[8,4],[9,4],[9,3],[9,2]],"11":[[11,2],[11,1],[10,1],[10,0],[9,0],[8,0],[7,0],[6,0],[5,0],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[2,2],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[8,1],[9,1],[9,2],[10,2],[10,3],[11,3],[11,4],[10,4],[10,5],[11,5],[11,6],[10,6],[10,7],[9,7],[8,7],[7,7],[6,7],[5,7],[4,7],[3,7],[3,6],[4,6],[5,6],[6,6],[7,6],[8,6],[9,6],[9,5],[8,5],[7,5],[6,5],[5,5],[4,5],[4,4],[5,4],[6,4],[7,4],[8,4],[8,3],[8,2],[7,2],[7,3],[6,3],[6,2],[5,2],[5,3],[4,3],[4,2],[3,2],[3,3],[3,4],[3,5],[2,5],[2,6],[2,7],[1,7],[1,6],[0,6],[0,5],[1,5],[1,4],[1,3],[0,3],[0,4]],"12":[[6,0],[5,0],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[2,2],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,0],[8,0],[9,0],[10,0],[10,1],[11,1],[11,2],[10,2],[9,2],[9,1],[8,1],[8,2],[7,2],[6,2],[5,2],[4,2],[3,2],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[8,4],[7,4],[6,4],[5,4],[4,4],[3,4],[3,5],[4,5],[5,5],[6,5],[7,5],[8,5],[8,6],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,5],[1,4],[1,3],[0,3],[0,4],[0,5],[0,6],[0,7],[1,7],[1,8],[2,8],[2,7],[3,7],[3,8],[4,8],[4,7],[5,7],[6,7],[7,7],[8,7],[9,7],[9,6],[10,6],[10,5],[10,4],[10,3],[11,3],[11,4],[11,5],[11,6],[11,7],[10,7],[10,8],[9,8],[8,8],[7,8],[6,8],[5,8]],"13":[[11,2],[11,1],[10,1],[10,0],[9,0],[8,0],[7,0],[6,0],[5,0],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[2,2],[2,1],[3,1],[3,2],[3,3],[4,3],[5,3],[5,2],[5,1],[6,1],[6,2],[7,2],[8,2],[8,1],[9,1],[9,2],[10,2],[10,3],[11,3],[11,4],[10,4],[10,5],[10,6],[9,6],[9,7],[8,7],[7,7],[7,6],[8,6],[8,5],[7,5],[7,4],[8,4],[8,3],[7,3],[6,3],[6,4],[5,4],[4,4],[3,4],[3,5],[4,5],[5,5],[6,5],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,5],[1,4],[1,3],[0,3],[0,4],[0,5],[0,6],[0,7],[1,7],[1,8],[2,8],[2,7],[3,7],[3,8],[4,8],[4,7],[5,7],[5,8],[6,8],[7,8],[8,8],[9,8],[10,8],[10,7],[11,7],[11,6],[11,5]],"14":[[13,3],[12,3],[12,4],[13,4],[13,5],[12,5],[12,6],[13,6],[13,7],[12,7],[12,8],[11,8],[10,8],[9,8],[8,8],[7,8],[6,8],[5,8],[4,8],[3,8],[2,8],[1,8],[1,7],[0,7],[0,6],[1,6],[2,6],[2,7],[3,7],[4,7],[5,7],[6,7],[6,6],[7,6],[7,7],[8,7],[9,7],[10,7],[11,7],[11,6],[10,6],[9,6],[9,5],[10,5],[10,4],[9,4],[8,4],[8,5],[7,5],[7,4],[6,4],[6,5],[5,5],[5,4],[5,3],[6,3],[6,2],[7,2],[7,3],[8,3],[9,3],[10,3],[10,2],[9,2],[9,1],[10,1],[11,1],[11,2],[12,2],[13,2],[13,1],[12,1],[12,0],[11,0],[10,0],[9,0],[8,0],[8,1],[7,1],[7,0],[6,0],[6,1],[5,1],[5,0],[4,0],[3,0],[3,1],[4,1],[4,2],[4,3],[4,4],[4,5],[4,6],[3,6],[3,5],[3,4],[3,3],[3,2],[2,2],[2,1],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[1,3],[0,3],[0,4],[1,4],[1,5],[0,5]],"15":[[6,0],[5,0],[4,0],[3,0],[2,0],[1,0],[1,1],[0,1],[0,2],[1,2],[2,2],[2,1],[3,1],[3,2],[4,2],[5,2],[5,1],[6,1],[6,2],[7,2],[7,1],[7,0],[8,0],[9,0],[10,0],[11,0],[12,0],[12,1],[13,1],[13,2],[12,2],[11,2],[11,1],[10,1],[9,1],[8,1],[8,2],[9,2],[10,2],[10,3],[9,3],[8,3],[8,4],[9,4],[10,4],[10,5],[10,6],[9,6],[8,6],[8,5],[7,5],[7,4],[6,4],[6,3],[5,3],[4,3],[3,3],[3,4],[3,5],[3,6],[2,6],[1,6],[1,5],[1,4],[1,3],[0,3],[0,4],[0,5],[0,6],[0,7],[1,7],[1,8],[2,8],[2,7],[3,7],[3,8],[4,8],[5,8],[6,8],[6,7],[5,7],[4,7],[4,6],[4,5],[4,4],[5,4],[5,5],[6,5],[6,6],[7,6],[7,7],[8,7],[9,7],[10,7],[11,7],[11,6],[12,6],[12,5],[12,4],[12,3],[13,3],[13,4],[13,5],[13,6],[13,7],[12,7],[12,8],[11,8],[10,8],[9,8],[8,8],[7,8]]};
+const SOLVER = (() => {
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  function graph(level) {
+    const H = level.map.length, W = level.map[0].length;
+    const id = (r, c) => r * W + c;
+    const ice = new Set();
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (level.map[r][c] === '.') ice.add(id(r, c));
+    const nb = new Map();
+    for (const t of ice) {
+      const r = Math.floor(t / W), c = t % W, list = [];
+      for (const [dr, dc] of DIRS) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < H && cc >= 0 && cc < W && ice.has(id(rr, cc))) list.push(id(rr, cc)); }
+      nb.set(t, list);
+    }
+    const start = id(...level.gate.tiles[0]);
+    const exits = (level.exit ?? level.gate).tiles.map(([r, c]) => id(r, c));
+    return { H, W, id, ice, nb, start, exits };
+  }
+  /** Perfect route from `path` (tiles driven so far, no repeats) to an exit, or null. Node budget keeps hints instant. */
+  function solve(level, path, budget = 400000) {
+    const g = graph(level);
+    const total = g.ice.size;
+    const visited = new Set(path);
+    if (visited.size !== path.length) return null; // already double-passed
+    // the route starts on g.start, so it can only end there if the rink is one tile
+    const targets = g.exits.filter((t) => !visited.has(t) && (t !== g.start || total === 1));
+    if (path.length === total) return g.exits.includes(path[path.length - 1]) ? path.slice() : null;
+    if (!targets.length) return null;
+    let nodes = 0, found = null;
+    solve.overBudget = false;
+    const W = g.W, color = (t) => (Math.floor(t / W) + (t % W)) & 1;
+    // parity: a path alternates colors, so the counts of each color left must fit
+    function parityOk(head, target) {
+      let a = 0, b = 0;
+      for (const t of g.ice) { if (visited.has(t)) continue; if (color(t) === color(head)) a++; else b++; }
+      // remaining tiles (not counting head) must alternate starting with the other color, ending at target
+      const n = a + b;
+      const want = n % 2 === 0 ? [n / 2, n / 2] : [Math.floor(n / 2), Math.ceil(n / 2)]; // [same as head, other]
+      if (n === 0) return head === target;
+      if (a !== want[0] || b !== want[1]) return false;
+      const endColor = n % 2 === 0 ? color(head) : 1 - color(head);
+      return color(target) === endColor;
+    }
+    function connectedOk(head) {
+      // every unvisited tile reachable from head through unvisited tiles; no unvisited tile with <2 ways in (except the target)
+      let left = 0, first = -1;
+      for (const t of g.ice) if (!visited.has(t)) { left++; if (first < 0) first = t; }
+      if (!left) return true;
+      const seen = new Set([head]); const stack = [head]; let reach = 0;
+      while (stack.length) { const u = stack.pop(); for (const v of g.nb.get(u)) if (!visited.has(v) && !seen.has(v)) { seen.add(v); reach++; stack.push(v); } }
+      return reach === left;
+    }
+    // every tile still to drive (except the exit) sits mid-route, so it needs two ways in: unvisited tiles or the head
+    function deadEndsOk(head, target) {
+      for (const t of g.ice) {
+        if (visited.has(t) || t === target) continue;
+        let d = 0; for (const v of g.nb.get(t)) if (!visited.has(v) || v === head) d++;
+        if (d < 2) return false;
+      }
+      return true;
+    }
+    function dfs(head, target, route) {
+      if (found || ++nodes > budget) return;
+      if (route.length === total) { if (head === target) found = route.slice(); return; }
+      if (!connectedOk(head) || !deadEndsOk(head, target)) return;
+      const opts = g.nb.get(head).filter((v) => !visited.has(v) && (v !== target || route.length === total - 1));
+      // Warnsdorff: fewest onward moves first
+      opts.sort((x, y) => g.nb.get(x).filter((v) => !visited.has(v)).length - g.nb.get(y).filter((v) => !visited.has(v)).length);
+      for (const v of opts) { visited.add(v); route.push(v); dfs(v, target, route); route.pop(); visited.delete(v); if (found) return; }
+    }
+    for (const target of targets) {
+      if (path.length === 0) {
+        if (visited.has(g.start)) continue;
+        visited.add(g.start);
+        if (parityOk(g.start, target)) dfs(g.start, target, [g.start]);
+        visited.delete(g.start);
+      } else {
+        const head = path[path.length - 1];
+        if (parityOk(head, target)) dfs(head, target, path.slice());
+      }
+      if (found) return found;
+    }
+    solve.overBudget = nodes > budget; // true = gave up, so "no route" isn't proven
+    return found;
+  }
+  /** Cheap "is a perfect finish still possible?" check (necessary conditions only; used for the stuck nudge). */
+  function maybePossible(level, path) {
+    const g = graph(level);
+    const visited = new Set(path);
+    if (visited.size !== path.length) return false;
+    if (path.length === g.ice.size) return g.exits.includes(path[path.length - 1]);
+    const head = path[path.length - 1];
+    const targets = g.exits.filter((t) => !visited.has(t) && t !== g.start);
+    if (!targets.length) return false;
+    let left = 0; for (const t of g.ice) if (!visited.has(t)) left++;
+    const seen = new Set([head]); const stack = [head]; let reach = 0;
+    while (stack.length) { const u = stack.pop(); for (const v of g.nb.get(u)) if (!visited.has(v) && !seen.has(v)) { seen.add(v); reach++; stack.push(v); } }
+    if (reach !== left) return false;
+    return targets.some((target) => {
+      for (const t of g.ice) {
+        if (visited.has(t) || t === target) continue;
+        let d = 0; for (const v of g.nb.get(t)) if (!visited.has(v) || v === head) d++;
+        if (d < 2) return false;
+      }
+      return true;
+    });
+  }
+  return { graph, solve, maybePossible };
+})();
+/* LEVELS-END */
+
+/* ═══ Storage (best stars, sound, facts seen); always optional ═══════════════════════════════════════ */
+const store = {
+  data: { stars: {}, sound: false, seen: {} },
+  load() { try { const v = JSON.parse(localStorage.getItem('hzr-v1') || 'null'); if (v && typeof v === 'object') this.data = Object.assign(this.data, v); } catch (e) { /* private mode */ } },
+  save() { try { localStorage.setItem('hzr-v1', JSON.stringify(this.data)); } catch (e) { /* ignore */ } },
+};
+store.load();
+
+/* ═══ Sound: off by default, synthesized ═════════════════════════════════════════════════════════════ */
+const Snd = {
+  ctx: null,
+  on() { return store.data.sound; },
+  init() { if (this.ctx) return; try { const C = window.AudioContext || window.webkitAudioContext; if (C) this.ctx = new C(); } catch (e) { /* none */ } },
+  tone(freq, dur, type = 'sine', vol = .1, slide = 0, when = 0) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + when;
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + .02);
+  },
+  noise(dur, freq, vol = .08, when = 0) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + when;
+    const len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq * 1.8, t + dur); f.Q.value = 1.2;
+    g.gain.setValueAtTime(vol, t); s.buffer = buf; s.connect(f).connect(g).connect(c.destination); s.start(t);
+  },
+  play(kind, n = 0) {
+    if (!this.on() || !this.ctx) return;
+    try {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      switch (kind) {
+        case 'squeegee': this.noise(.12, 1400 + (n % 8) * 90, .05); this.tone(520 + (n % 8) * 30, .08, 'sine', .025); break;
+        case 'thin': this.tone(220, .14, 'triangle', .06, -60); break;
+        case 'bump': this.tone(120, .12, 'square', .05, -40); break;
+        case 'undo': this.tone(660, .06, 'sine', .05, -200); break;
+        case 'click': this.tone(880, .04, 'sine', .04); break;
+        case 'gate': [523, 659, 784].forEach((f, i) => this.tone(f, .14, 'triangle', .07, 0, i * .07)); break;
+        case 'star': this.tone(880 + n * 220, .18, 'triangle', .08); break;
+        case 'soft': this.tone(330, .25, 'sine', .07, -90); break;
+        case 'horn': // arena horn: low, buzzy, two chords
+          [[110, 138.6, 165], [116.5, 146.8, 174.6]].forEach((ch, k) => ch.forEach((f) => this.tone(f, .9, 'sawtooth', .045, 0, k * .95)));
+          break;
+      }
+    } catch (e) { /* audio is optional */ }
+  },
+};
+function soundIcon(on) {
+  return on
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+}
+function syncSound() { document.querySelectorAll('[data-sound]').forEach((b) => { b.innerHTML = soundIcon(store.data.sound); b.setAttribute('aria-label', store.data.sound ? 'Sound on' : 'Sound off'); }); }
+document.querySelectorAll('[data-sound]').forEach((b) => b.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); store.data.sound = !store.data.sound; store.save(); syncSound(); if (store.data.sound) { Snd.init(); Snd.play('click'); }
+}));
+syncSound();
+
+/* ═══ Screens ════════════════════════════════════════════════════════════════════════════════════════ */
+const $ = (id) => document.getElementById(id);
+function show(id) { ['title', 'levels', 'game'].forEach((s) => { $(s).hidden = s !== id; }); }
+function tap(el, fn) { el.addEventListener('click', (e) => { e.preventDefault(); Snd.init(); Snd.play('click'); fn(e); }); }
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => { if (!e.target.closest('.scroll, .card')) e.preventDefault(); }, { passive: false });
+
+/* ═══ Rink drawing (shared by the game, the replay, the title and level select) ═══════════════════════ */
+const COL = { rough: '#c4ccd5', roughHi: '#e6ecf1', freshA: '#ffffff', freshB: '#bfe3ff', thinA: '#a9d0f3', thinB: '#7fb3e3', boards: '#ffffff', kick: '#f2c230', red: '#d7263d', blue: '#1f5fd1' };
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const isIce = (L, r, c) => r >= 0 && c >= 0 && r < L.map.length && c < L.map[0].length && L.map[r][c] === '.';
+const inGrid = (L, r, c) => r >= 0 && c >= 0 && r < L.map.length && c < L.map[0].length;
+const SIDE = { N: [-1, 0], S: [1, 0], W: [0, -1], E: [0, 1] };
+
+/** Layout of a level inside a box: tile size + origin, leaving room for the boards and the garage. */
+function layout(L, w, h, pad = 0) {
+  const H = L.map.length, W = L.map[0].length;
+  const ts = Math.max(8, Math.floor(Math.min((w - pad * 2) / (W + 0.9), (h - pad * 2) / (H + 1.5))));
+  return { ts, ox: Math.round((w - W * ts) / 2), oy: Math.round((h - H * ts) / 2), W, H };
+}
+
+/** Rough ice with skate scratches, pre-rendered once per level/size. */
+function roughLayer(L, g, dpr) {
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(g.W * g.ts * dpr); cv.height = Math.ceil(g.H * g.ts * dpr);
+  const x = cv.getContext('2d'); x.scale(dpr, dpr);
+  const R = rng(L.n * 977 + 13);
+  x.fillStyle = COL.rough; x.fillRect(0, 0, g.W * g.ts, g.H * g.ts);
+  for (let i = 0; i < g.W * g.H * 8; i++) { // skate scratches: thin arcs in two tones
+    const cx = R() * g.W * g.ts, cy = R() * g.H * g.ts, len = g.ts * (0.3 + R() * 1.1), a = R() * Math.PI;
+    x.strokeStyle = R() < .6 ? 'rgba(255,255,255,.8)' : 'rgba(90,108,128,.3)'; x.lineWidth = Math.max(.7, g.ts * .028);
+    x.beginPath(); x.moveTo(cx, cy); x.quadraticCurveTo(cx + Math.cos(a) * len * .5 + (R() - .5) * len * .4, cy + Math.sin(a) * len * .5, cx + Math.cos(a) * len, cy + Math.sin(a) * len); x.stroke();
+  }
+  for (let i = 0; i < g.W * g.H * 2; i++) { x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(R() * g.W * g.ts, R() * g.H * g.ts, g.ts * (.03 + R() * .05), 0, 7); x.fill(); } // snow
+  return cv;
+}
+
+function netRows(L) { const out = []; L.map.forEach((row, r) => { if (row.includes('N')) out.push(r); }); return out; }
+
+/** Lines, circles and creases, drawn over the ice (youth + arena). */
+function drawMarkings(x, L, g) {
+  if (L.rink === 'pond') return;
+  const { ts, W, H } = g, w = W * ts, h = H * ts, lw = Math.max(1.5, ts * .1);
+  x.save(); x.globalAlpha = .8;
+  const cy = h / 2;
+  x.fillStyle = COL.red; x.fillRect(0, cy - lw * .75, w, lw * 1.5);                         // center red line
+  x.fillStyle = COL.blue; [h / 3, (2 * h) / 3].forEach((y) => x.fillRect(0, y - lw * .75, w, lw * 1.5)); // blue lines
+  x.strokeStyle = COL.blue; x.lineWidth = lw * .7; x.beginPath(); x.arc(w / 2, cy, Math.min(w, h) * .14, 0, 7); x.stroke(); // center circle
+  x.fillStyle = COL.blue; x.beginPath(); x.arc(w / 2, cy, lw * .9, 0, 7); x.fill();
+  const nets = netRows(L);
+  nets.forEach((r) => {
+    const top = r < H / 2, gy = (r + .5) * ts;
+    x.fillStyle = COL.red; x.fillRect(ts * .3, gy - lw * .35, w - ts * .6, lw * .7);              // goal line
+    const cols = [...L.map[r]].map((ch, c) => (ch === 'N' ? c : -1)).filter((c) => c >= 0);
+    const mid = ((cols[0] + cols[cols.length - 1] + 1) / 2) * ts, cr = (cols.length / 2 + .55) * ts;
+    x.fillStyle = 'rgba(111,170,240,.45)'; x.strokeStyle = COL.red; x.lineWidth = lw * .45;
+    x.beginPath(); x.arc(mid, gy, cr, top ? 0 : Math.PI, top ? Math.PI : Math.PI * 2); x.closePath(); x.fill(); x.stroke(); // crease
+    [w * .25, w * .75].forEach((fx) => { // face-off circles in each end
+      const fy = top ? gy + ts * 2.2 : gy - ts * 2.2; if (fy < ts || fy > h - ts) return;
+      x.strokeStyle = COL.red; x.lineWidth = lw * .6; x.beginPath(); x.arc(fx, fy, ts * 1.25, 0, 7); x.stroke();
+      x.fillStyle = COL.red; x.beginPath(); x.arc(fx, fy, lw, 0, 7); x.fill();
+    });
+  });
+  x.restore();
+}
+
+/** Obstacles: nets, sticks, cones, gloves. */
+function drawObstacles(x, L, g) {
+  const { ts, H, W } = g;
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const ch = L.map[r][c], px = c * ts, py = r * ts;
+    if (ch === 'N' && (c === 0 || L.map[r][c - 1] !== 'N')) { // a whole net at once
+      let n = 1; while (L.map[r][c + n] === 'N') n++;
+      const top = r < H / 2, nx = px + ts * .08, nw = n * ts - ts * .16, ny = py + ts * .15, nh = ts * .7;
+      x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(nx, ny, nw, nh);
+      x.strokeStyle = 'rgba(150,170,190,.9)'; x.lineWidth = 1;
+      for (let i = 1; i < n * 4; i++) { x.beginPath(); x.moveTo(nx + (nw * i) / (n * 4), ny); x.lineTo(nx + (nw * i) / (n * 4), ny + nh); x.stroke(); }
+      for (let i = 1; i < 3; i++) { x.beginPath(); x.moveTo(nx, ny + (nh * i) / 3); x.lineTo(nx + nw, ny + (nh * i) / 3); x.stroke(); }
+      x.strokeStyle = COL.red; x.lineWidth = Math.max(2, ts * .13); x.lineCap = 'round'; x.lineJoin = 'round';
+      x.beginPath(); // frame: open side faces the middle of the rink
+      if (top) { x.moveTo(nx, ny + nh); x.lineTo(nx, ny); x.lineTo(nx + nw, ny); x.lineTo(nx + nw, ny + nh); }
+      else { x.moveTo(nx, ny); x.lineTo(nx, ny + nh); x.lineTo(nx + nw, ny + nh); x.lineTo(nx + nw, ny); }
+      x.stroke();
+    }
+    if (ch === 'K' && !(c > 0 && L.map[r][c - 1] === 'K') && !(r > 0 && L.map[r - 1][c] === 'K')) {
+      let n = 1, vert = L.map[r + 1] && L.map[r + 1][c] === 'K';
+      while (vert ? (L.map[r + n] && L.map[r + n][c] === 'K') : L.map[r][c + n] === 'K') n++;
+      x.save(); x.translate(px + ts / 2, py + ts / 2); if (vert) x.rotate(Math.PI / 2); x.rotate(-.12);
+      const len = n * ts - ts * .35;
+      x.fillStyle = '#c98b4b'; x.fillRect(-ts * .3, -ts * .07, len, ts * .14);          // shaft
+      x.fillStyle = '#1b1b1b'; x.fillRect(-ts * .32, -ts * .08, ts * .24, ts * .16);    // knob tape
+      x.fillStyle = '#2a2a2a'; x.beginPath(); x.moveTo(len - ts * .32, -ts * .07); x.lineTo(len, -ts * .2); x.lineTo(len + ts * .05, ts * .08); x.lineTo(len - ts * .32, ts * .07); x.fill(); // blade
+      x.restore();
+    }
+    if (ch === 'C') {
+      const cx = px + ts / 2, cy = py + ts / 2;
+      x.fillStyle = 'rgba(0,0,0,.15)'; x.beginPath(); x.ellipse(cx + ts * .05, cy + ts * .08, ts * .34, ts * .3, 0, 0, 7); x.fill();
+      x.fillStyle = '#ff7a1a'; x.beginPath(); x.arc(cx, cy, ts * .32, 0, 7); x.fill();
+      x.strokeStyle = '#fff'; x.lineWidth = ts * .07; x.beginPath(); x.arc(cx, cy, ts * .2, 0, 7); x.stroke();
+      x.fillStyle = '#c2500a'; x.beginPath(); x.arc(cx, cy, ts * .08, 0, 7); x.fill();
+    }
+    if (ch === 'G') {
+      const cx = px + ts / 2, cy = py + ts / 2;
+      x.save(); x.translate(cx, cy); x.rotate(.5);
+      x.fillStyle = '#2f5fbf'; x.beginPath(); x.ellipse(0, ts * .06, ts * .26, ts * .3, 0, 0, 7); x.fill();
+      x.fillStyle = '#d7263d'; x.fillRect(-ts * .26, ts * .18, ts * .52, ts * .14);      // cuff
+      x.fillStyle = '#3c72d6'; [-.16, -.05, .06, .17].forEach((dx) => { x.beginPath(); x.ellipse(dx * ts, -ts * .22, ts * .055, ts * .12, 0, 0, 7); x.fill(); });
+      x.restore();
+    }
+  }
+}
+
+/** Boards around the ice (+ padded corners), and the garage gate(s). */
+function drawBoards(x, L, g, opts = {}) {
+  const { ts, W, H } = g, w = W * ts, h = H * ts, bw = Math.max(4, ts * .22);
+  x.save();
+  if (L.rink === 'pond') { // snowbank instead of boards
+    const R = rng(L.n * 31);
+    x.fillStyle = '#ffffff';
+    for (let i = 0; i < (W + H) * 7; i++) {
+      const t = R(), side = Math.floor(R() * 4), rr = ts * (.1 + R() * .14), off = rr * .85 + ts * .04;
+      const px = side < 2 ? t * w : side === 2 ? -off : w + off, py = side >= 2 ? t * h : side === 0 ? -off : h + off;
+      x.fillStyle = R() < .3 ? '#e3edf7' : '#ffffff'; x.beginPath(); x.arc(px, py, rr, 0, 7); x.fill();
+    }
+    x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = Math.max(2, ts * .06); x.strokeRect(0, 0, w, h);
+  } else {
+    x.lineJoin = 'round';
+    const rad = ts * .9;
+    x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = bw + 4; roundRect(x, -bw / 2, -bw / 2 + 2, w + bw, h + bw, rad); x.stroke();
+    x.strokeStyle = COL.boards; x.lineWidth = bw; roundRect(x, -bw / 2, -bw / 2, w + bw, h + bw, rad); x.stroke();
+    x.strokeStyle = COL.kick; x.lineWidth = Math.max(1.5, ts * .06); roundRect(x, ts * .02, ts * .02, w - ts * .04, h - ts * .04, rad * .8); x.stroke();
+    // corner tiles outside the curve: padded boards
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (L.map[r][c] === '#') {
+      x.fillStyle = '#e9eef4'; x.fillRect(c * ts, r * ts, ts, ts);
+      x.strokeStyle = 'rgba(160,175,195,.8)'; x.lineWidth = 1; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(c * ts + (ts * i) / 4, r * ts); x.lineTo(c * ts, r * ts + (ts * i) / 4); x.stroke(); }
+    }
+  }
+  // gates
+  const gates = [{ ...L.gate, kind: L.exit ? 'in' : 'both' }]; if (L.exit) gates.push({ ...L.exit, kind: 'out' });
+  gates.forEach((gt) => {
+    const [dr, dc] = SIDE[gt.side];
+    gt.tiles.forEach(([r, c]) => {
+      const px = c * ts + (dc > 0 ? ts : 0), py = r * ts + (dr > 0 ? ts : 0);
+      const gx = dc !== 0 ? (dc > 0 ? px : px - ts * .9) : c * ts, gy = dr !== 0 ? (dr > 0 ? py : py - ts * .9) : r * ts;
+      const gw = dc !== 0 ? ts * .9 : ts, gh = dr !== 0 ? ts * .9 : ts;
+      const lit = (gt.kind !== 'in') && opts.exitLit;
+      x.fillStyle = lit ? 'rgba(60,196,131,.95)' : '#09121f'; x.fillRect(gx, gy, gw, gh);
+      // chevrons pointing in (start gate) or out (exit)
+      x.strokeStyle = lit ? '#eafff4' : 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1.5, ts * .07); x.lineCap = 'round'; x.lineJoin = 'round';
+      const inward = gt.kind === 'in' || (gt.kind === 'both' && !opts.exitLit), s = inward ? -1 : 1;
+      const mx = gx + gw / 2, my = gy + gh / 2, k = ts * .16;
+      x.beginPath();
+      if (dr !== 0) { x.moveTo(mx - k, my - s * dr * k / 2); x.lineTo(mx, my + s * dr * k / 2); x.lineTo(mx + k, my - s * dr * k / 2); }
+      else { x.moveTo(mx - s * dc * k / 2, my - k); x.lineTo(mx + s * dc * k / 2, my); x.lineTo(mx - s * dc * k / 2, my + k); }
+      x.stroke();
+    });
+  });
+  x.restore();
+}
+function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+
+function freshTile(x, px, py, ts, thin, count, t) {
+  const gr = x.createLinearGradient(px, py, px + ts, py + ts);
+  gr.addColorStop(0, thin ? COL.thinA : COL.freshA); gr.addColorStop(1, thin ? COL.thinB : COL.freshB);
+  x.fillStyle = gr; x.fillRect(px, py, ts + .5, ts + .5);
+  x.fillStyle = 'rgba(255,255,255,.55)'; // diagonal sheen
+  const o = ((t * .25 + (px + py) / (ts * 9)) % 1) * ts * 3 - ts;
+  x.beginPath(); x.moveTo(px + o, py); x.lineTo(px + o + ts * .22, py); x.lineTo(px + o - ts * .48, py + ts); x.lineTo(px + o - ts * .7, py + ts); x.closePath();
+  x.save(); x.beginPath(); x.rect(px, py, ts, ts); x.clip(); x.globalAlpha = thin ? .3 : .85; x.fill(); x.restore();
+  if (!thin) { x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = Math.max(1, ts * .03); x.strokeRect(px + .5, py + .5, ts - 1, ts - 1); }
+  if (thin && count > 1) {
+    x.fillStyle = 'rgba(11,26,46,.7)'; x.font = `800 ${Math.max(9, ts * .32)}px Nunito, sans-serif`; x.textAlign = 'right'; x.textBaseline = 'top';
+    x.fillText(String(count), px + ts - ts * .08, py + ts * .06);
+  }
+}
+
+/** The resurfacer, top-down, facing +x. Generic: no logos. */
+function drawMachine(x, cx, cy, ang, ts, wob = 0) {
+  x.save(); x.translate(cx, cy); x.rotate(ang + wob); const s = ts * .92;
+  x.fillStyle = 'rgba(0,0,0,.22)'; roundRect(x, -s * .5 + 2, -s * .36 + 3, s, s * .72, s * .14); x.fill();          // shadow
+  x.fillStyle = '#9aa7b6'; roundRect(x, -s * .58, -s * .4, s * .16, s * .8, s * .05); x.fill();                    // conditioner (back)
+  x.fillStyle = '#5d6b7c'; x.fillRect(-s * .6, -s * .38, s * .04, s * .76);                                         // squeegee blade
+  x.fillStyle = '#ffffff'; roundRect(x, -s * .44, -s * .34, s * .84, s * .68, s * .14); x.fill();                    // body
+  x.fillStyle = COL.blue; x.fillRect(-s * .44, -s * .08, s * .84, s * .16);                                          // stripe
+  x.fillStyle = COL.red; roundRect(x, s * .26, -s * .34, s * .14, s * .68, s * .06); x.fill();                      // front bumper
+  x.fillStyle = '#26364d'; roundRect(x, -s * .06, -s * .2, s * .26, s * .4, s * .06); x.fill();                    // cab / seat
+  x.fillStyle = '#ffd34d'; x.beginPath(); x.arc(s * .06, 0, s * .1, 0, 7); x.fill();                              // driver's helmet
+  x.fillStyle = '#ffe9a8'; [-.24, .24].forEach((y) => { x.beginPath(); x.arc(s * .4, y * s, s * .04, 0, 7); x.fill(); }); // lights
+  x.restore();
+}
+
+/* ═══ Game state ═════════════════════════════════════════════════════════════════════════════════════ */
+const G = {
+  L: null, g: null, path: [], visits: null, doubles: 0, hintUsed: false, done: false, failed: false,
+  anim: { shown: 0, x: 0, y: 0, ang: 0, seg: 0 }, rough: null, geo: null, revealAt: null, hint: null, nudged: false, out: null, wob: 0, shake: 0,
+};
+const particles = [];
+const tileRC = (t) => [Math.floor(t / G.g.W), t % G.g.W];
+const outsideOf = (gate) => { const [r, c] = gate.tiles[0]; const [dr, dc] = SIDE[gate.side]; return [r + dr * 1.05, c + dc * 1.05]; };
+
+function startLevel(n) {
+  const L = LEVELS.find((l) => l.n === n); if (!L) return;
+  G.L = L; G.g = SOLVER.graph(L); G.path = []; G.visits = new Int16Array(G.g.W * G.g.H); G.revealAt = new Float32Array(G.g.W * G.g.H);
+  G.doubles = 0; G.hintUsed = false; G.done = false; G.failed = false; G.hint = null; G.nudged = false; G.out = null; G.shake = 0;
+  const [sr, sc] = outsideOf(L.gate); const [dr, dc] = SIDE[L.gate.side];
+  G.anim = { shown: 0, x: sc, y: sr, ang: Math.atan2(-dr, -dc), seg: 0 };
+  $('hudName').textContent = `Level ${L.n} · ${L.name}`; $('hudRink').textContent = CFG.rinks[L.rink].short;
+  $('hudWater').hidden = !L.water;
+  show('game'); resize(); updateHud();
+  toast(L.n === 1 ? 'Trace your route from the machine' : L.exit ? 'In one gate, out the other' : 'Clean it all, then back to the gate', 'soft', 2600);
+}
+
+const cleanCount = () => { let n = 0; for (const t of G.g.ice) if (G.visits[t] > 0) n++; return n; };
+const allClean = () => cleanCount() === G.g.ice.size;
+const waterLeft = () => (G.L.water ? G.g.ice.size + G.L.water - G.path.length : Infinity);
+
+function updateHud() {
+  const pct = Math.floor((cleanCount() / G.g.ice.size) * 100);
+  setText('hudPct', pct + '%'); $('hudBar').style.width = pct + '%';
+  setText('hudMoves', G.path.length); setText('hudDouble', G.doubles); $('hudDouble').classList.toggle('warn', G.doubles > 0);
+  if (G.L.water) {
+    const max = G.g.ice.size + G.L.water, left = Math.max(0, waterLeft());
+    $('hudWaterBar').style.width = (left / max) * 100 + '%'; setText('hudWaterNum', String(left)); $('hudWater').classList.toggle('low', left <= 10);
+  }
+}
+function setText(id, v) { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; }
+
+let toastTimer = 0;
+function toast(msg, kind = '', ms = 1800) {
+  const el = $('toast'); el.textContent = msg; el.className = `toast show ${kind}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = 'toast'; }, ms);
+}
+
+/** One step in a direction. Returns true if the machine moved (or finished). */
+function step(dr, dc) {
+  if (G.done || G.failed) return false;
+  const L = G.L, g = G.g;
+  if (!G.path.length) { // first move: out of the garage onto the start tile
+    push(g.start); return true;
+  }
+  const head = G.path[G.path.length - 1], [r, c] = tileRC(head), nr = r + dr, nc = c + dc;
+  const exitGate = L.exit ?? L.gate;
+  const exitHere = exitGate.tiles.some(([er, ec]) => er === r && ec === c) && SIDE[exitGate.side][0] === dr && SIDE[exitGate.side][1] === dc;
+  if (exitHere) {
+    if (allClean()) { finish(); return true; }
+    bump(`Clean every tile first (${g.ice.size - cleanCount()} left)`); return false;
+  }
+  if (!isIce(L, nr, nc)) { bump(inGrid(L, nr, nc) && L.map[nr][nc] !== '#' ? 'Drive around it' : null); return false; }
+  push(nr * g.W + nc); return true;
+}
+
+function push(t) {
+  G.path.push(t); G.visits[t]++; if (G.visits[t] > 1) G.doubles++;
+  G.hint = null;
+  if (G.L.water && waterLeft() < 0) { G.failed = true; setTimeout(() => { if (G.failed) softFail(); }, 450); }
+  updateHud();
+  if (allClean()) toast('Drive back to the gate!', 'go', 2600);
+  else if (!G.nudged && G.doubles === 0 && G.path.length > 2 && !SOLVER.maybePossible(G.L, G.path)) {
+    G.nudged = true; toast('Boxed in! Tap Undo to back up.', 'soft', 2800);
+  }
+}
+
+function bump(msg) {
+  G.wob = .18; G.shake = .18; Snd.play('bump');
+  if (msg) toast(msg, 'soft', 1500);
+}
+
+function undo() {
+  if (G.done) return;
+  if (G.failed) G.failed = false;
+  if (!G.path.length) return;
+  const t = G.path.pop(); if (G.visits[t] > 1) G.doubles--; G.visits[t]--;
+  if (G.path.length < G.anim.shown) G.anim.shown = G.path.length;
+  if (G.nudged && SOLVER.maybePossible(G.L, G.path.length ? G.path : [])) G.nudged = false;
+  G.hint = null; snapMachine(); updateHud(); Snd.play('undo');
+}
+function restart() { if (!G.L) return; startLevel(G.L.n); }
+
+function snapMachine() {
+  const a = G.anim;
+  if (!G.path.length) { const [sr, sc] = outsideOf(G.L.gate); a.x = sc; a.y = sr; const [dr, dc] = SIDE[G.L.gate.side]; a.ang = Math.atan2(-dr, -dc); a.shown = 0; return; }
+  const [r, c] = tileRC(G.path[G.path.length - 1]); a.x = c; a.y = r; a.shown = G.path.length;
+  if (G.path.length > 1) { const [pr, pc] = tileRC(G.path[G.path.length - 2]); a.ang = Math.atan2(r - pr, c - pc); }
+}
+
+function hint() {
+  if (G.done || G.failed) return;
+  if (G.doubles > 0) { toast('You can still finish, but not perfectly. Undo or keep going.', 'soft', 3400); return; }
+  const route = ROUTES[G.L.n].map(([r, c]) => r * G.g.W + c);
+  let next = null;
+  if (G.path.every((t, i) => route[i] === t)) next = route.slice(G.path.length, G.path.length + 3);
+  else {
+    const found = SOLVER.solve(G.L, G.path, CFG.hintBudget);
+    if (found) next = found.slice(G.path.length, G.path.length + 3);
+    else if (SOLVER.solve.overBudget && SOLVER.maybePossible(G.L, G.path)) { toast('Tricky spot! Try hugging the boards.', 'soft', 3000); return; }
+  }
+  if (!next) { toast('You can still finish, but not perfectly. Undo or keep going.', 'soft', 3400); return; }
+  if (!next.length) { toast('Drive back to the gate!', 'go', 2400); return; }
+  G.hint = { tiles: next, at: performance.now() }; G.hintUsed = true;
+  toast('Hint used: best is 2 stars now', 'soft', 2000);
+}
+
+function finish() {
+  G.done = true; const exitGate = G.L.exit ?? G.L.gate; const [ox, oy] = [SIDE[exitGate.side][1], SIDE[exitGate.side][0]];
+  const [r, c] = tileRC(G.path[G.path.length - 1]); G.out = { x: c + ox * 1.6, y: r + oy * 1.6, ang: Math.atan2(oy, ox) };
+  Snd.play('gate');
+  const stars = 1 + (G.doubles <= 3 ? 1 : 0) + (G.doubles === 0 ? 1 : 0);
+  const final = G.hintUsed ? Math.min(2, stars) : stars;
+  const prev = store.data.stars[G.L.n] || 0; if (final > prev) { store.data.stars[G.L.n] = final; store.save(); }
+  setTimeout(() => showResults(final), 1150);
+}
+function softFail() {
+  bump(null); Snd.play('soft');
+  toast('Out of water! Undo or try again.', 'soft', 4200);
+}
+
+/* ═══ Input: trace, swipe, keys ══════════════════════════════════════════════════════════════════════ */
+const cv = $('rink'); const ctx = cv.getContext('2d');
+let drag = null;
+function tileAt(px, py) { const { ts, ox, oy } = G.geo; return [Math.floor((py - oy) / ts), Math.floor((px - ox) / ts)]; }
+function headRC() {
+  if (!G.path.length) { const [r, c] = outsideOf(G.L.gate); return [Math.round(r), Math.round(c)]; }
+  return tileRC(G.path[G.path.length - 1]);
+}
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); Snd.init(); if (!G.L || G.done) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ }
+  const rect = cv.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
+  const [tr, tc] = tileAt(px, py), [hr, hc] = headRC();
+  const near = Math.abs(tr - hr) + Math.abs(tc - hc) <= 1;
+  drag = { id: e.pointerId, x0: px, y0: py, t0: performance.now(), trace: near, moved: false };
+  if (near && !(tr === hr && tc === hc)) traceTo(tr, tc);
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId || !drag.trace) return;
+  const rect = cv.getBoundingClientRect(); const [tr, tc] = tileAt(e.clientX - rect.left, e.clientY - rect.top);
+  traceTo(tr, tc);
+});
+cv.addEventListener('pointerup', (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const rect = cv.getBoundingClientRect(), dx = e.clientX - rect.left - drag.x0, dy = e.clientY - rect.top - drag.y0;
+  if (!drag.trace && !drag.moved && Math.hypot(dx, dy) > 22 && performance.now() - drag.t0 < 600) { // swipe = one tile
+    if (Math.abs(dx) > Math.abs(dy)) step(0, Math.sign(dx)); else step(Math.sign(dy), 0);
+  }
+  drag = null;
+});
+cv.addEventListener('pointercancel', () => { drag = null; });
+/** Follow the finger one tile at a time toward (tr, tc), straight lines only. */
+function traceTo(tr, tc) {
+  for (let guard = 0; guard < 40; guard++) {
+    const [hr, hc] = headRC(); if (hr === tr && hc === tc) return;
+    const dr = tr - hr, dc = tc - hc;
+    const ok = Math.abs(dr) >= Math.abs(dc) ? step(Math.sign(dr), 0) : step(0, Math.sign(dc));
+    if (!ok) return;
+    drag && (drag.moved = true);
+    if (G.done) return;
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if ($('game').hidden || !$('results').hidden) return;
+  const k = e.key; const map = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], w: [-1, 0], s: [1, 0], a: [0, -1], d: [0, 1] };
+  if (map[k]) { e.preventDefault(); Snd.init(); step(...map[k]); }
+  if (k === 'z' || k === 'Backspace' || k === 'u') { e.preventDefault(); undo(); }
+});
+$('undoBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); Snd.init(); undo(); });
+tap($('restartBtn'), restart);
+tap($('hintBtn'), hint);
+tap($('gameBack'), () => { renderLevels(); show('levels'); });
+
+/* ═══ Main loop ══════════════════════════════════════════════════════════════════════════════════════ */
+let dpr = 1;
+function resize() {
+  const st = cv.parentElement.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, CFG.dpr);
+  cv.width = Math.round(st.width * dpr); cv.height = Math.round(st.height * dpr);
+  if (G.L) { G.geo = layout(G.L, st.width, st.height, 6); G.rough = roughLayer(G.L, G.geo, dpr); }
+}
+window.addEventListener('resize', () => { if (!$('game').hidden) resize(); });
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000); last = now;
+  if (!$('game').hidden && G.L) { tick(dt, now); draw(now); }
+  if (!$('title').hidden) drawTitle(now);
+  requestAnimationFrame(frame);
+}
+function tick(dt, now) {
+  const a = G.anim, ts = G.geo.ts;
+  G.wob = Math.max(0, G.wob - dt); G.shake = Math.max(0, G.shake - dt);
+  // drive along the path, one tile at a time
+  let target = null;
+  if (a.shown < G.path.length) { const [r, c] = tileRC(G.path[a.shown]); target = { x: c, y: r }; }
+  else if (G.out) target = G.out;
+  if (target) {
+    const backlog = G.path.length - a.shown, sp = (CFG.driveSpeed + backlog * 3) * dt;
+    const dx = target.x - a.x, dy = target.y - a.y, d = Math.hypot(dx, dy);
+    if (d > .001) { const want = Math.atan2(dy, dx); a.ang += angDiff(want, a.ang) * Math.min(1, dt * 18); }
+    if (d <= sp) {
+      a.x = target.x; a.y = target.y;
+      if (a.shown < G.path.length) {
+        const t = G.path[a.shown]; a.shown++;
+        const first = G.path.indexOf(t) === a.shown - 1;
+        G.revealAt[t] = now; Snd.play(first ? 'squeegee' : 'thin', a.shown);
+        for (let i = 0; i < (first ? 5 : 2); i++) particles.push({ k: 'spark', x: a.x + .5 + (Math.random() - .5) * .8, y: a.y + .5 + (Math.random() - .5) * .8, vx: 0, vy: -.3, life: .5, max: .5 });
+      }
+    } else { a.x += (dx / d) * sp; a.y += (dy / d) * sp; }
+    // steam + spray behind the machine while it moves
+    if (Math.random() < .7) {
+      const bx = a.x + .5 - Math.cos(a.ang) * .55, by = a.y + .5 - Math.sin(a.ang) * .55;
+      particles.push({ k: 'steam', x: bx + (Math.random() - .5) * .3, y: by + (Math.random() - .5) * .3, vx: -Math.cos(a.ang) * .3 + (Math.random() - .5) * .2, vy: -Math.sin(a.ang) * .3 - .15, life: .9, max: .9 });
+      particles.push({ k: 'spray', x: bx, y: by + (Math.random() - .5) * .6, vx: -Math.cos(a.ang) * 1.2 + (Math.random() - .5) * .6, vy: -Math.sin(a.ang) * 1.2 + (Math.random() - .5) * .6, life: .35, max: .35 });
+    }
+  }
+  for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.life <= 0) particles.splice(i, 1); }
+  if (particles.length > 260) particles.splice(0, particles.length - 260);
+  void ts;
+}
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+
+function draw(now) {
+  const { ts, ox, oy, W, H } = G.geo, L = G.L, t = now / 1000;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  const sh = G.shake > 0 ? (Math.random() - .5) * 6 * (G.shake / .18) : 0;
+  ctx.save(); ctx.translate(ox + sh, oy);
+  ctx.drawImage(G.rough, 0, 0, W * ts, H * ts);
+  // fresh ice, revealed as the machine passes
+  const passed = new Int16Array(G.visits.length);
+  for (let i = 0; i < G.anim.shown; i++) passed[G.path[i]]++;
+  for (const tile of G.g.ice) {
+    if (!passed[tile]) continue;
+    const [r, c] = tileRC(tile), age = (now - G.revealAt[tile]) / 160;
+    const px = c * ts, py = r * ts;
+    if (age < 1 && passed[tile] === 1) { ctx.save(); ctx.beginPath(); const k = Math.max(.05, age); ctx.rect(px + ts * (1 - k) / 2, py + ts * (1 - k) / 2, ts * k, ts * k); ctx.clip(); freshTile(ctx, px, py, ts, false, 1, t); ctx.restore(); }
+    else freshTile(ctx, px, py, ts, passed[tile] > 1, passed[tile], t);
+  }
+  drawMarkings(ctx, L, G.geo);
+  drawObstacles(ctx, L, G.geo);
+  drawBoards(ctx, L, G.geo, { exitLit: allClean() });
+  // hint: glowing arrows on the next 3 tiles
+  if (G.hint) {
+    const age = (now - G.hint.at) / 1000; if (age > 4) G.hint = null;
+    else G.hint.tiles.forEach((tile, i) => {
+      const [r, c] = tileRC(tile); const pulse = .5 + .5 * Math.sin(age * 6 - i);
+      ctx.fillStyle = `rgba(255,201,60,${.35 + pulse * .35})`; roundRect(ctx, c * ts + ts * .14, r * ts + ts * .14, ts * .72, ts * .72, ts * .18); ctx.fill();
+      ctx.fillStyle = '#5a3d00'; ctx.font = `900 ${ts * .42}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), c * ts + ts / 2, r * ts + ts / 2 + 1);
+    });
+  }
+  // particles under the machine
+  for (const p of particles) {
+    const k = p.life / p.max;
+    if (p.k === 'steam') { ctx.fillStyle = `rgba(255,255,255,${k * .55})`; ctx.beginPath(); ctx.arc(p.x * ts, p.y * ts, ts * (.12 + (1 - k) * .25), 0, 7); ctx.fill(); }
+    if (p.k === 'spray') { ctx.fillStyle = `rgba(160,210,255,${k * .9})`; ctx.fillRect(p.x * ts, p.y * ts, ts * .06, ts * .06); }
+    if (p.k === 'spark') { ctx.save(); ctx.translate(p.x * ts, p.y * ts); ctx.rotate(t * 4); ctx.fillStyle = `rgba(255,255,255,${k})`; const s = ts * .12 * (0.5 + k); ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * .3, 0); ctx.lineTo(0, s); ctx.lineTo(-s * .3, 0); ctx.closePath(); ctx.fill(); ctx.rotate(Math.PI / 2); ctx.fill(); ctx.restore(); }
+  }
+  const a = G.anim, fade = G.out && Math.hypot(G.out.x - a.x, G.out.y - a.y) < .3 ? .0 : 1;
+  ctx.globalAlpha = fade;
+  drawMachine(ctx, (a.x + .5) * ts, (a.y + .5) * ts, a.ang, ts, G.wob ? Math.sin(G.wob * 60) * .12 : 0);
+  ctx.globalAlpha = 1;
+  if (G.failed) { ctx.fillStyle = 'rgba(11,26,46,.25)'; ctx.fillRect(-ox, -oy, cv.width, cv.height); }
+  ctx.restore();
+}
+
+/* ═══ Results + the pro driver's route ═══════════════════════════════════════════════════════════════ */
+let replayStart = 0, replayLevel = null;
+function showResults(stars) {
+  const L = G.L, perfect = G.doubles === 0;
+  $('resTitle').textContent = stars === 3 ? 'Perfect route!' : stars === 2 ? 'Great driving!' : 'Rink clean!';
+  $('resStars').innerHTML = [1, 2, 3].map((i) => `<span class="star ${i <= stars ? 'on' : ''}" style="animation-delay:${i * .18}s"></span>`).join('');
+  $('resLine').textContent = G.hintUsed && perfect ? 'Perfect! Hints cap it at 2 stars. Try it with no hint.'
+    : stars === 3 ? 'Zero thin ice. That is how the pros do it.'
+    : G.doubles <= 3 ? 'Almost perfect. Watch the pro route below.'
+    : `You need 3 or fewer thin-ice spots for 2 stars.`;
+  setText('resMoves', G.path.length); setText('resDouble', G.doubles);
+  const nextL = LEVELS.find((l) => l.n === L.n + 1);
+  $('nextBtn').hidden = !nextL; $('nextBtn').textContent = nextL ? 'Next level' : 'All done!';
+  $('results').hidden = false;
+  [1, 2, 3].forEach((i) => { if (i <= stars) setTimeout(() => Snd.play('star', i), i * 180); });
+  if (stars === 3) { setTimeout(() => { Snd.play('horn'); confetti(); }, 500); }
+  replayLevel = L; replayStart = performance.now(); requestAnimationFrame(drawReplay);
+}
+function drawReplay(now) {
+  if ($('results').hidden || !replayLevel) return;
+  const c = $('replay'), r = c.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, CFG.dpr);
+  if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, r.width, r.height);
+  const L = replayLevel, geo = layout(L, r.width, r.height, 8), route = ROUTES[L.n];
+  const dur = Math.max(2.5, route.length * .045), p = Math.min(1, ((now - replayStart) / 1000) / dur), upto = p * (route.length - 1);
+  x.save(); x.translate(geo.ox, geo.oy);
+  x.fillStyle = COL.rough; x.fillRect(0, 0, geo.W * geo.ts, geo.H * geo.ts);
+  for (let i = 0; i <= Math.floor(upto); i++) { const [rr, cc] = route[i]; freshTile(x, cc * geo.ts, rr * geo.ts, geo.ts, false, 1, now / 1000); }
+  drawMarkings(x, L, geo); drawObstacles(x, L, geo); drawBoards(x, L, geo, { exitLit: p >= 1 });
+  x.strokeStyle = 'rgba(215,38,61,.9)'; x.lineWidth = Math.max(2, geo.ts * .16); x.lineCap = 'round'; x.lineJoin = 'round';
+  x.beginPath();
+  for (let i = 0; i <= Math.floor(upto); i++) { const [rr, cc] = route[i]; const X = (cc + .5) * geo.ts, Y = (rr + .5) * geo.ts; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }
+  const fi = Math.floor(upto), fr = upto - fi, a = route[fi], b = route[Math.min(route.length - 1, fi + 1)];
+  const mx = (a[1] + (b[1] - a[1]) * fr + .5) * geo.ts, my = (a[0] + (b[0] - a[0]) * fr + .5) * geo.ts;
+  x.lineTo(mx, my); x.stroke();
+  drawMachine(x, mx, my, Math.atan2(b[0] - a[0], b[1] - a[1]) || 0, geo.ts);
+  x.restore();
+  if (p >= 1 && now - replayStart > (dur + 2.2) * 1000) replayStart = now; // loop
+  requestAnimationFrame(drawReplay);
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#d7263d', '#1f5fd1', '#ffffff', '#ffc93c', '#8fd0ff'];
+  for (let i = 0; i < 70; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + '%'; p.style.background = cols[i % cols.length];
+    p.style.animationDuration = 1.6 + Math.random() * 1.6 + 's'; p.style.animationDelay = Math.random() * .5 + 's';
+    p.style.setProperty('--dx', Math.random() * 140 - 70 + 'px'); p.style.setProperty('--rot', Math.random() * 900 - 450 + 'deg'); box.appendChild(p); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 4000);
+}
+tap($('nextBtn'), () => {
+  $('results').hidden = true; const n = G.L.n + 1, next = LEVELS.find((l) => l.n === n);
+  if (!next) { factThen('done', () => { renderLevels(); show('levels'); }); return; }
+  if (next.rink !== G.L.rink) factThen(next.rink, () => startLevel(n)); else startLevel(n);
+});
+tap($('againBtn'), () => { $('results').hidden = true; startLevel(G.L.n); });
+tap($('resLevels'), () => { $('results').hidden = true; renderLevels(); show('levels'); });
+
+function factThen(key, then) {
+  const f = CFG.facts[key];
+  $('factKick').textContent = key === 'done' ? 'All rinks clean' : 'New rink unlocked';
+  $('factTitle').textContent = f.title; $('factBody').textContent = f.body; $('factText').innerHTML = f.fact;
+  $('factSheet').hidden = false; store.data.seen[key] = true; store.save();
+  $('factGo').onclick = (e) => { e.preventDefault(); Snd.play('click'); $('factSheet').hidden = true; then(); };
+}
+
+/* ═══ Level select ═══════════════════════════════════════════════════════════════════════════════════ */
+const unlocked = (n) => n === 1 || (store.data.stars[n - 1] || 0) >= 1;
+function renderLevels() {
+  const list = $('rinkList'); list.innerHTML = '';
+  ['pond', 'youth', 'arena'].forEach((rk) => {
+    const lv = LEVELS.filter((l) => l.rink === rk), got = lv.reduce((s, l) => s + (store.data.stars[l.n] || 0), 0);
+    const sec = document.createElement('section'); sec.className = 'rink' + (unlocked(lv[0].n) ? '' : ' locked');
+    sec.innerHTML = `<header><canvas width="152" height="108"></canvas><div><h3>${CFG.rinks[rk].title}</h3><small>${CFG.rinks[rk].blurb} · ${got}/15 stars</small></div></header><div class="tiles"></div>`;
+    const tiles = sec.querySelector('.tiles');
+    lv.forEach((l) => {
+      const st = store.data.stars[l.n] || 0, open = unlocked(l.n), b = document.createElement('button');
+      b.className = 'lvl' + (open ? '' : ' lock'); b.setAttribute('aria-label', open ? `Level ${l.n}, ${st} stars` : `Level ${l.n}, locked`);
+      b.innerHTML = open ? `${l.n}<span class="st">${[1, 2, 3].map((i) => `<span class="star ${i <= st ? 'on' : ''}"></span>`).join('')}</span>`
+        : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>';
+      if (open) tap(b, () => { if (l.n > 1 && LEVELS[l.n - 2].rink !== l.rink && !store.data.seen[l.rink]) factThen(l.rink, () => startLevel(l.n)); else startLevel(l.n); });
+      tiles.appendChild(b);
+    });
+    list.appendChild(sec);
+    const mc = sec.querySelector('canvas'), mx = mc.getContext('2d'), L = lv[lv.length - 1], geo = layout(L, 152, 108, 4);
+    mx.save(); mx.translate(geo.ox, geo.oy); mx.fillStyle = COL.freshB; mx.fillRect(0, 0, geo.W * geo.ts, geo.H * geo.ts);
+    drawMarkings(mx, L, geo); drawObstacles(mx, L, geo); drawBoards(mx, L, geo); mx.restore();
+  });
+}
+
+/* ═══ Title: the machine cleaning a strip, on a loop ═════════════════════════════════════════════════ */
+const tc = $('titleCanvas'), tx = tc.getContext('2d');
+function drawTitle(now) {
+  const r = tc.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, CFG.dpr);
+  if (tc.width !== Math.round(r.width * d)) { tc.width = Math.round(r.width * d); tc.height = Math.round(r.height * d); }
+  tx.setTransform(d, 0, 0, d, 0, 0);
+  const w = r.width, h = r.height, ts = Math.min(w / 9, h / 4.4), cols = Math.ceil(w / ts) + 1;
+  tx.fillStyle = COL.rough; tx.fillRect(0, 0, w, h);
+  const R = rng(5); for (let i = 0; i < 140; i++) { tx.strokeStyle = R() < .5 ? 'rgba(255,255,255,.8)' : 'rgba(120,140,160,.25)'; tx.lineWidth = 1; const x0 = R() * w, y0 = R() * h; tx.beginPath(); tx.moveTo(x0, y0); tx.lineTo(x0 + (R() - .5) * 40, y0 + (R() - .5) * 20); tx.stroke(); }
+  const t = (now / 1000) % 9, lanes = [h * .32, h * .68], speed = (cols + 2) * ts / 4;
+  lanes.forEach((ly, k) => {
+    const lt = t - k * 4.5; if (lt < 0 && k === 0) return;
+    const prog = k === 0 ? Math.min(1, lt / 4) : Math.max(0, Math.min(1, (t - 4.5) / 4));
+    const dir = k === 0 ? 1 : -1, cleaned = prog * (cols + 2) * ts;
+    const x0 = dir > 0 ? 0 : w - cleaned;
+    for (let x = 0; x < cleaned; x += ts) freshTile(tx, dir > 0 ? x0 + x : w - x - ts, ly - ts / 2, ts, false, 1, now / 1000);
+    if (prog > 0 && prog < 1) drawMachine(tx, dir > 0 ? cleaned - ts * .2 : w - cleaned + ts * .2, ly, dir > 0 ? 0 : Math.PI, ts);
+  });
+  tx.fillStyle = COL.red; tx.globalAlpha = .7; tx.fillRect(0, h / 2 - 2, w, 4); tx.globalAlpha = 1;
+  void speed;
+}
+
+/* ═══ Wire up ════════════════════════════════════════════════════════════════════════════════════════ */
+tap($('playBtn'), () => { renderLevels(); show('levels'); });
+tap($('howBtn'), () => { $('help').hidden = false; });
+tap($('helpClose'), () => { $('help').hidden = true; });
+tap($('levelsBack'), () => show('title'));
+// debug/test hooks (harmless): window.HZR.play(n) / route(n)
+window.HZR = { levels: LEVELS, routes: ROUTES, start: startLevel, state: G, step };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

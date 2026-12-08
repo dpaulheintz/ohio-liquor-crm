@@ -9,12 +9,23 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: `v${pkg.version.split('.')[1]}`,
   },
   // Barrel Arcade kids game: serve public/play/index.html at /play
+  // Hines Zamboni Ride (kids rink puzzle): serve public/zamboni/index.html at /zamboni
   // Rusty Bucket Arcade sales demo: serve public/demo/rusty-bucket-arcade/index.html
   rewrites: async () => [
     { source: '/play', destination: '/play/index.html' },
+    { source: '/zamboni', destination: '/zamboni/index.html' },
     { source: '/demo/rusty-bucket-arcade', destination: '/demo/rusty-bucket-arcade/index.html' },
   ],
   headers: async () => [
+    {
+      // Hines Zamboni Ride: public kids game, never indexed (also a meta tag in the page)
+      source: '/zamboni/:path*',
+      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    },
+    {
+      source: '/zamboni',
+      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    },
     {
       // OHLQ concept demo: never indexed (also set in the proxy and page metadata)
       source: '/demo/ohlq/:path*',
