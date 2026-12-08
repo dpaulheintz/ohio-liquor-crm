@@ -42,6 +42,7 @@ const FORM_COLUMNS = `
   recipient_zip, recipient_phone, account_type, account_number, customer_id_number, total_bottles,
   receipt_total_cents, status, finalized_at, notes, description, payment_note, source, signed_copy_path, settings_snapshot, created_at, updated_at,
   completer:profiles!wholesale_forms_completed_by_fkey(full_name, email),
+  creator:profiles!wholesale_forms_created_by_fkey(email),
   sends:wholesale_form_sends(sent_at)
 `;
 
@@ -49,7 +50,7 @@ const LINE_COLUMNS = 'id, product_id, brand_code, description, unit_type, price_
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toForm(row: any, lines: WholesaleFormLine[]): WholesaleForm {
-  const { completer, sends, ...rest } = row;
+  const { completer, creator, sends, ...rest } = row;
   const sentAts: string[] = (sends ?? []).map((x: { sent_at: string }) => x.sent_at).sort();
   return {
     ...rest,
@@ -57,6 +58,7 @@ function toForm(row: any, lines: WholesaleFormLine[]): WholesaleForm {
     total_bottles: Number(rest.total_bottles),
     receipt_total_cents: Number(rest.receipt_total_cents),
     completed_by_name: completer ? completer.full_name || completer.email : null,
+    created_by_email: creator?.email ?? null,
     lines,
   };
 }
@@ -119,6 +121,14 @@ export async function loadCustomers(supabase: Supabase, includeArchived = false)
     crm_account_name: crm?.display_name ?? null,
     last_order_date: lastOrder.get(c.id) ?? null,
   }));
+}
+
+/** The signed-in user's default warehouse for new forms (profiles.default_warehouse_id), or null. */
+export async function loadMyDefaultWarehouseId(supabase: Supabase, userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const { data, error } = await supabase.from('profiles').select('default_warehouse_id').eq('id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.default_warehouse_id ?? null;
 }
 
 export async function loadWarehouses(supabase: Supabase): Promise<WholesaleWarehouse[]> {

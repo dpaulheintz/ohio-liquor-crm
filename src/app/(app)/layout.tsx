@@ -6,8 +6,9 @@ import { UserProvider } from '@/components/user-context';
 import { createClient } from '@/lib/supabase/server';
 import { isEosOnly } from '@/lib/eos-auth';
 import { Profile } from '@/lib/types';
-import { canOpenPath, navUserFromProfile } from '@/lib/nav';
+import { canOpenPath, navUserFromProfile, pathInVisiblePages } from '@/lib/nav';
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,10 +21,6 @@ export default async function AppLayout({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  if (user && isEosOnly(user.email)) {
-    redirect('/eos');
-  }
 
   let profile: Profile | null = null;
   let isAdmin = false;
@@ -39,6 +36,13 @@ export default async function AppLayout({
     }
     profile = (profileRes.data as Profile | null) ?? null;
     isAdmin = adminRes.data === true || profile?.role === 'admin';
+  }
+
+  // EOS-only emails live in /eos; the only CRM pages they can open are their extra_pages
+  // (e.g. the Sales Dashboard). The proxy sets x-hb-path on every request.
+  if (user && isEosOnly(user.email)) {
+    const path = (await headers()).get('x-hb-path') ?? '';
+    if (!pathInVisiblePages(profile?.extra_pages ?? [], path)) redirect('/eos');
   }
 
   const isApproved = isAdmin || profile?.role === 'rep';

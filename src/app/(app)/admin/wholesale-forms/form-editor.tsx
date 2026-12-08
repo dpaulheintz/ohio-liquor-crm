@@ -19,6 +19,7 @@ import {
   PAYMENT_NOTE_CHIPS,
   PAYMENT_NOTE_MAX,
   WHOLESALE_FORMS_PATH,
+  creatorCc,
   emailSubject,
   formatCents,
   parseDollarsToCents,
@@ -46,6 +47,8 @@ interface Props {
   isAdmin: boolean;
   today: string;
   initial?: WholesaleForm;
+  /** New forms: the user's own default warehouse (profiles.default_warehouse_id), if they have one. */
+  defaultWarehouseId?: string | null;
 }
 
 interface CustomRow {
@@ -104,9 +107,10 @@ function fromForm(f: WholesaleForm): CustomerInput {
 
 const RECIPIENT_KEYS: (keyof CustomerInput)[] = ['name', 'address_line1', 'city', 'state', 'zip', 'phone', 'account_type', 'account_number', 'customer_id_number'];
 
-export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, today, initial }: Props) {
+export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, today, initial, defaultWarehouseId }: Props) {
   const router = useRouter();
-  const defaultWarehouse = warehouses.find((w) => w.is_default) ?? warehouses[0];
+  // New forms start on the user's own agency, else the warehouse marked default (Grandview).
+  const defaultWarehouse = warehouses.find((w) => w.id === defaultWarehouseId) ?? warehouses.find((w) => w.is_default) ?? warehouses[0];
   const [formId, setFormId] = useState<string | null>(initial?.id ?? null);
   const [warehouseId, setWarehouseId] = useState<string | null>(initial?.warehouse_id ?? defaultWarehouse?.id ?? null);
   const [warehouseAutoSet, setWarehouseAutoSet] = useState(false);
@@ -126,6 +130,8 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
     () => false,
   );
   const [isFinal, setIsFinal] = useState(initial?.status === 'final');
+  // Anyone can pick the warehouse on a draft; only admins can change it once the form is finalized.
+  const canPickWarehouse = isAdmin || !isFinal;
   const [salesDate, setSalesDate] = useState(initial?.sales_date ?? today);
   const [customerId, setCustomerId] = useState<string | null>(initial?.customer_id ?? null);
   const [recipient, setRecipient] = useState<CustomerInput>(initial ? fromForm(initial) : EMPTY_RECIPIENT);
@@ -388,6 +394,10 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
           </DialogHeader>
           <ul className="space-y-1 text-sm font-medium">
             {recipients.map((r) => <li key={r} className="font-mono">{r}</li>)}
+            {(() => {
+              const cc = creatorCc(recipients, initial?.created_by_email);
+              return cc ? <li className="font-mono" data-email-cc>{cc} <span className="font-sans text-xs font-normal text-muted-foreground">(CC, created this form)</span></li> : null;
+            })()}
           </ul>
           {(initial?.payment_note ?? '').trim() && (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" data-email-payment>
@@ -445,9 +455,9 @@ export function FormEditor({ rows, customers, warehouses, recipients, isAdmin, t
               type="button"
               role="radio"
               aria-checked={warehouseId === wh.id}
-              disabled={!isAdmin}
+              disabled={!canPickWarehouse}
               onClick={() => { setWarehouseId(wh.id); setWarehouseAutoSet(false); }}
-              className={cn('h-11 px-4 text-sm font-medium', warehouseId === wh.id ? 'bg-primary text-white' : 'bg-white text-muted-foreground', isAdmin && warehouseId !== wh.id && 'hover:text-foreground', !isAdmin && 'cursor-default')}
+              className={cn('h-11 px-4 text-sm font-medium', warehouseId === wh.id ? 'bg-primary text-white' : 'bg-white text-muted-foreground', canPickWarehouse && warehouseId !== wh.id && 'hover:text-foreground', !canPickWarehouse && 'cursor-default')}
             >
               {wh.name} <span className={cn('ml-1 text-xs', warehouseId === wh.id ? 'text-white/80' : 'text-muted-foreground')}>#{wh.agency_number}</span>
             </button>

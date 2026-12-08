@@ -1,9 +1,16 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isEosOnly } from '@/lib/eos-auth';
+
+// Top-level routes of the (app) group (src/app/(app)). EOS-only emails may open only their extra_pages here.
+const CRM_PREFIXES = ['/accounting', '/accounts', '/admin', '/assignments', '/contacts', '/visits'];
 
 export async function updateSession(request: NextRequest) {
   // Barrel Arcade kids game: public page reached by QR code on the kids menu.
   const reqPath = request.nextUrl.pathname;
+  // The (app) layout reads this to let EOS-only users open their profiles.extra_pages. Always
+  // overwritten here, so a client can't supply its own.
+  request.headers.set('x-hb-path', reqPath);
   if (reqPath === '/play' || reqPath.startsWith('/play/')) {
     return NextResponse.next({ request });
   }
@@ -81,7 +88,7 @@ export async function updateSession(request: NextRequest) {
   if (user && !isPublicRoute && path !== '/pending-approval') {
     const { data: profile } = await supabase
       .from('profiles')
-      .select('role, visible_pages')
+      .select('role, visible_pages, extra_pages')
       .eq('id', user.id)
       .single();
 
@@ -92,6 +99,17 @@ export async function updateSession(request: NextRequest) {
     }
 
     const visiblePages: string[] | null = profile?.visible_pages ?? null;
+    const extraPages: string[] = profile?.extra_pages ?? [];
+    const inExtraPages = extraPages.some(ep => path === ep || path.startsWith(ep + '/'));
+
+    // EOS-only emails live in /eos (the (app) layout checks this too, but layouts don't re-run on
+    // client-side navigation, so the proxy enforces it for every CRM page).
+    const isCrmPath = path === '/' || CRM_PREFIXES.some(p => path === p || path.startsWith(p + '/'));
+    if (isEosOnly(user.email) && isCrmPath && !inExtraPages) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/eos';
+      return NextResponse.redirect(url);
+    }
 
     if (visiblePages && visiblePages.length > 0) {
       // Restricted user — only allow their visible pages
@@ -102,8 +120,8 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url);
       }
     } else {
-      // Standard access — block non-admin users from admin routes
-      if (path.startsWith('/admin') && profile?.role !== 'admin') {
+      // Standard access — block non-admin users from admin routes, except pages granted in extra_pages
+      if (path.startsWith('/admin') && profile?.role !== 'admin' && !inExtraPages) {
         const url = request.nextUrl.clone();
         url.pathname = '/';
         return NextResponse.redirect(url);

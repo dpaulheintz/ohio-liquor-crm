@@ -10,6 +10,7 @@ import {
   WHOLESALE_FORMS_PATH,
   cleanDescription,
   cleanPaymentNote,
+  creatorCc,
   emailSubject,
   formatCents,
   isEmail,
@@ -144,15 +145,12 @@ export async function saveWholesaleForm(input: SaveFormInput): Promise<ActionRes
       if (error) return { ok: false, error: friendly(error) };
     }
 
-    // Only admins can override the warehouse the wholesaler sets.
-    if (!access.isAdmin && input.warehouseId) {
-      const [{ data: customer }, { data: existing }, { data: fallback }] = await Promise.all([
-        customerId ? supabase.from('wholesale_customers').select('default_warehouse_id').eq('id', customerId).maybeSingle() : Promise.resolve({ data: null }),
-        input.formId ? supabase.from('wholesale_forms').select('warehouse_id').eq('id', input.formId).maybeSingle() : Promise.resolve({ data: null }),
-        supabase.from('wholesale_warehouses').select('id').eq('is_default', true).maybeSingle(),
-      ]);
-      const allowed = [customer?.default_warehouse_id ?? fallback?.id, existing?.warehouse_id];
-      if (!allowed.includes(input.warehouseId)) return { ok: false, error: 'Only admins can change the warehouse.' };
+    // Anyone can choose the warehouse on a draft; once a form is finalized only admins can change it.
+    if (!access.isAdmin && input.warehouseId && input.formId) {
+      const { data: existing } = await supabase.from('wholesale_forms').select('warehouse_id, status').eq('id', input.formId).maybeSingle();
+      if (existing?.status === 'final' && existing.warehouse_id !== input.warehouseId) {
+        return { ok: false, error: 'Only admins can change the warehouse on a finalized form.' };
+      }
     }
 
     const r = input.recipient;
@@ -405,6 +403,8 @@ export async function sendWholesaleForm(formId: string, opts: { testToMe?: boole
       if (!user?.email) return { ok: false, error: 'Your account has no email address.' };
       recipients = [user.email];
     }
+    // The person who created the form gets a copy (CC on the same email), unless they're already a recipient.
+    const cc = opts.testToMe ? null : creatorCc(recipients, form.created_by_email);
     const { bytes, filename } = await renderFormPdf(supabase, form);
     const subject = emailSubject(form.recipient_name, form.sales_date, form.receipt_total_cents, form.description);
     const warehouse = form.settings_snapshot?.warehouse_name ?? form.settings_snapshot?.warehouse_label ?? 'Grandview';
@@ -413,6 +413,7 @@ export async function sendWholesaleForm(formId: string, opts: { testToMe?: boole
 
     await sendEmailStrict({
       to: recipients,
+      cc: cc ? [cc] : undefined,
       subject,
       text: body.text,
       html: body.html,
@@ -421,14 +422,15 @@ export async function sendWholesaleForm(formId: string, opts: { testToMe?: boole
     });
     if (opts.testToMe) return { ok: true, data: { sentAt: new Date().toISOString(), recipients, test: true } };
 
+    const sentTo = cc ? [...recipients, cc] : recipients;
     const { data: sent, error } = await supabase
       .from('wholesale_form_sends')
-      .insert({ form_id: formId, sent_by: access.userId, recipients, subject })
+      .insert({ form_id: formId, sent_by: access.userId, recipients: sentTo, subject })
       .select('sent_at')
       .single();
     if (error) return { ok: false, error: `Email sent, but logging it failed: ${friendly(error)}` };
     revalidate();
-    return { ok: true, data: { sentAt: sent.sent_at, recipients, test: false } };
+    return { ok: true, data: { sentAt: sent.sent_at, recipients: sentTo, test: false } };
   } catch (err) {
     return { ok: false, error: friendly(err) };
   }

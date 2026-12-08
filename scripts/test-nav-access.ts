@@ -44,7 +44,7 @@ function routeGateAllows(u: NavUser, path: string): boolean {
   const vp = u.visible_pages;
   if (vp && vp.length > 0) {
     if (!vp.some((p) => path === p || path.startsWith(p + '/'))) return false;
-  } else if (path.startsWith('/admin') && u.role !== 'admin') {
+  } else if (path.startsWith('/admin') && u.role !== 'admin' && !(u.extra_pages ?? []).some((p) => path === p || path.startsWith(p + '/'))) {
     return false;
   }
   if (path === '/pending-approval') return false; // approved users are bounced to /
@@ -52,8 +52,8 @@ function routeGateAllows(u: NavUser, path: string): boolean {
   if (path.startsWith('/eos')) return isEosUser(u.email);
   // src/app/payroll/layout.tsx (has_payroll_access() = profiles.payroll_access)
   if (path.startsWith('/payroll')) return u.payroll_access;
-  // src/app/(app)/layout.tsx
-  if (isEosOnly(u.email)) return false;
+  // src/app/(app)/layout.tsx + proxy: EOS-only emails open only their extra_pages outside /eos
+  if (isEosOnly(u.email) && !(u.extra_pages ?? []).some((p) => path === p || path.startsWith(p + '/'))) return false;
   // src/app/(app)/accounting/layout.tsx (has_accounting_access() = profiles.accounting_access)
   if (path.startsWith('/accounting')) return u.accounting_access;
   // src/app/(app)/admin/wholesale-forms/layout.tsx (wholesale_forms_can_use) + settings/price-list pages
@@ -112,7 +112,7 @@ async function main() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing (.env.local)');
   const sb = createClient(url, key, { auth: { persistSession: false } });
-  const { data, error } = await sb.from('profiles').select('email, full_name, role, visible_pages, payroll_access, accounting_access').order('email');
+  const { data, error } = await sb.from('profiles').select('email, full_name, role, visible_pages, extra_pages, payroll_access, accounting_access').order('email');
   if (error) throw new Error(error.message);
 
   const users = [
@@ -140,7 +140,7 @@ async function main() {
     // 3. nothing lost vs the old sidebar
     const old = oldSidebar(u);
     for (const h of old) if (!desktop.includes(h)) fail(`${label}: lost ${h} from the sidebar`);
-    for (const h of desktop) if (!old.includes(h) && !EOS_PAGES.includes(h) && h !== '/admin/retail-requisitions' && h !== '/admin/arcade-leaderboards' && h !== '/admin/bottle-sales' && h !== '/admin/fraud-training' && h !== '/accounting') fail(`${label}: new non-EOS item ${h}`);
+    for (const h of desktop) if (!old.includes(h) && !EOS_PAGES.includes(h) && h !== '/admin/retail-requisitions' && h !== '/admin/arcade-leaderboards' && h !== '/admin/bottle-sales' && h !== '/admin/fraud-training' && h !== '/accounting' && !(u.extra_pages ?? []).includes(h)) fail(`${label}: new non-EOS item ${h}`);
 
     const allowed = PAGE_ROUTES.filter((r) => routeGateAllows(u, r));
     console.log(`\n■ ${label} <${u.email}>  role=${u.role}${u.visible_pages ? ' visible_pages=' + u.visible_pages.join(',') : ''}${u.payroll_access ? ' payroll' : ''}${u.accounting_access ? ' accounting' : ''}`);
@@ -193,8 +193,22 @@ async function main() {
   if (!eq(acct, paul.filter((h) => !h.startsWith('/eos')))) fail('accounting should = Paul minus EOS (both have Payroll)');
   const jeff = list('jireland@highbankco.com');
   if (!eq(jeff, [...EOS_PAGES, '/payroll'])) fail('Jeff should see EOS + Payroll');
-  for (const rep of ['msmith@highbankco.com', 'jfisher@highbankco.com', 'ccarter@highbankco.com'])
+  for (const rep of ['msmith@highbankco.com', 'ccarter@highbankco.com'])
     if (!eq(list(rep), EOS_PAGES)) fail(`${rep} should see the EOS pages (EOS-only account)`);
+  // Jenna: everything she had (the EOS pages) plus the Sales Dashboard (profiles.extra_pages), nothing else
+  if (!eq(list('jfisher@highbankco.com'), [...EOS_PAGES, '/admin/sales-dashboard'])) fail('Jenna should see the EOS pages + Sales Dashboard');
+  for (const r of PAGE_ROUTES)
+    if (routeGateAllows(by('jfisher@highbankco.com'), r) !== (r.startsWith('/eos') || r === '/admin/sales-dashboard')) fail(`Jenna: ${r} wrong`);
+  // Kendre, Evan, Lindsay: Wholesale Forms only (not the admin-only settings / price list)
+  for (const e of ['kbosse@highbankco.com', 'esparks@highbankco.com', 'lholmes@highbankco.com']) {
+    if (!eq(list(e), ['/admin/wholesale-forms'])) fail(`${e} should see only Wholesale Forms`);
+    const open = PAGE_ROUTES.filter((r) => routeGateAllows(by(e), r));
+    if (!eq(open, ['/admin/wholesale-forms', '/admin/wholesale-forms/new', '/admin/wholesale-forms/wholesalers'])) fail(`${e}: opens ${open.join(' ')}`);
+  }
+  // A rep with extra_pages (not EOS-only) keeps every rep page and adds the extra one
+  const synth: NavUser = { email: 'rep@example.test', role: 'rep', visible_pages: null, extra_pages: ['/admin/sales-dashboard'], payroll_access: false, accounting_access: false };
+  if (!eq(navModulesForUser(synth).map((m) => m.href), [...OLD_NAV, '/admin/sales-dashboard'])) fail('synthetic rep + extra_pages');
+  if (canOpenPath(synth, '/admin/kpi')) fail('extra_pages must not open other admin pages');
 
   console.log('');
   if (failures.length) {

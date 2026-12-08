@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getProfiles, updateProfileRole, approveUser } from '@/app/actions/users';
+import { getProfiles, updateProfileRole, approveUser, getAgencyOptions, updateDefaultWarehouse } from '@/app/actions/users';
 import { Profile } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -19,13 +19,15 @@ import { toast } from 'sonner';
 
 export default function UsersPage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [agencies, setAgencies] = useState<Awaited<ReturnType<typeof getAgencyOptions>>>([]);
   const [loading, setLoading] = useState(true);
 
   const fetch = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getProfiles();
+      const [data, agencyList] = await Promise.all([getProfiles(), getAgencyOptions()]);
       setProfiles(data);
+      setAgencies(agencyList);
     } catch (err) {
       void err;
     } finally {
@@ -46,6 +48,18 @@ export default function UsersPage() {
       toast.error('Failed to update role');
     }
   }
+
+  async function handleAgencyChange(userId: string, value: string) {
+    try {
+      await updateDefaultWarehouse(userId, value === 'none' ? null : value);
+      toast.success('Default agency updated');
+      fetch();
+    } catch {
+      toast.error('Failed to update default agency');
+    }
+  }
+
+  const standardAgency = agencies.find((a) => a.is_default);
 
   async function handleApprove(userId: string) {
     try {
@@ -75,7 +89,7 @@ export default function UsersPage() {
         <div className="space-y-2">
           {profiles.map((profile) => (
             <Card key={profile.id}>
-              <CardContent className="p-3 flex items-center gap-3">
+              <CardContent className="p-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Avatar className="h-9 w-9 shrink-0">
                   <AvatarFallback>
                     {(profile.full_name || profile.email || '?')[0].toUpperCase()}
@@ -122,6 +136,29 @@ export default function UsersPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                {agencies.length > 0 && (
+                  <div className="basis-full flex items-center gap-2 pl-12">
+                    <span className="text-xs text-muted-foreground shrink-0">Default agency</span>
+                    <Select
+                      value={profile.default_warehouse_id ?? 'none'}
+                      onValueChange={(v) => handleAgencyChange(profile.id, v)}
+                    >
+                      <SelectTrigger className="h-7 w-[190px] text-xs" aria-label={`Default agency for ${profile.full_name || profile.email}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          Standard{standardAgency ? ` (${standardAgency.name})` : ''}
+                        </SelectItem>
+                        {agencies.map((a) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {a.name} #{a.agency_number}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}

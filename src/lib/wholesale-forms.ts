@@ -71,6 +71,8 @@ export interface WholesaleForm extends RecipientSnapshot {
   receipt_total_cents: number;
   status: FormStatus;
   completed_by_name: string | null;
+  /** Email of the user who created the form (created_by); they get a CC when it's emailed. Null for imported forms. */
+  created_by_email: string | null;
   finalized_at: string | null;
   notes: string | null;
   /** Short label for the email subject ("NEO Barrel Pick"); not printed on the official form. */
@@ -130,6 +132,16 @@ export const DEFAULT_EMAIL_RECIPIENTS = ['msmith@highbankco.com', 'dsprequest@hi
 
 /** Optional payment note on Wholesale Forms, for accounting. */
 export const PAYMENT_NOTE_MAX = 200;
+/**
+ * The CC address when a form is emailed: whoever created it, unless they're already a recipient
+ * (compared case-insensitively) or the form has no creator (old imported forms).
+ */
+export function creatorCc(recipients: string[], creatorEmail: string | null | undefined): string | null {
+  const email = (creatorEmail ?? '').trim().toLowerCase();
+  if (!email) return null;
+  return recipients.some((r) => r.trim().toLowerCase() === email) ? null : email;
+}
+
 export const PAYMENT_NOTE_CHIPS = ['Paying via Fintech'] as const;
 /** Trimmed, single-line, ≤ 200 chars; '' when blank. */
 export const cleanPaymentNote = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, PAYMENT_NOTE_MAX);

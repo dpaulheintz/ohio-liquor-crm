@@ -76,6 +76,8 @@ export interface NavUser {
   email: string | null;
   role: string | null;
   visible_pages: string[] | null;
+  /** Admin pages a standard (unrestricted) user may also open (profiles.extra_pages). */
+  extra_pages?: string[] | null;
   payroll_access: boolean;
   accounting_access: boolean;
 }
@@ -100,14 +102,15 @@ export function canOpenPath(u: NavUser, path: string): boolean {
 
   if (isRestricted(u)) {
     if (!pathInVisiblePages(u.visible_pages!, path)) return false;
-  } else if (path.startsWith('/admin') && u.role !== 'admin') {
+  } else if (path.startsWith('/admin') && u.role !== 'admin' && !pathInVisiblePages(u.extra_pages ?? [], path)) {
     return false;
   }
 
   if (path === '/eos' || path.startsWith('/eos/')) return isEosUser(u.email);
   if (path === '/payroll' || path.startsWith('/payroll/')) return u.payroll_access;
 
-  if (isEosOnly(u.email)) return false;
+  // EOS-only emails are sent to /eos by the (app) layout, except for pages in their extra_pages.
+  if (isEosOnly(u.email) && !pathInVisiblePages(u.extra_pages ?? [], path)) return false;
 
   // src/app/(app)/accounting/layout.tsx (has_accounting_access() = profiles.accounting_access)
   if (path === '/accounting' || path.startsWith('/accounting/')) return u.accounting_access;
@@ -190,13 +193,14 @@ export function pickTabModules(modules: NavModule[], counts: Record<string, numb
 }
 
 export function navUserFromProfile(
-  p: { email?: string | null; role?: string | null; visible_pages?: string[] | null; payroll_access?: boolean | null; accounting_access?: boolean | null } | null,
+  p: { email?: string | null; role?: string | null; visible_pages?: string[] | null; extra_pages?: string[] | null; payroll_access?: boolean | null; accounting_access?: boolean | null } | null,
   fallbackEmail: string | null = null,
 ): NavUser {
   return {
     email: p?.email ?? fallbackEmail,
     role: p?.role ?? null,
     visible_pages: p?.visible_pages ?? null,
+    extra_pages: p?.extra_pages ?? null,
     payroll_access: p?.payroll_access === true,
     accounting_access: p?.accounting_access === true,
   };

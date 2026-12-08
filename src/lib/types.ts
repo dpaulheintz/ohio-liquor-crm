@@ -13,6 +13,8 @@ export interface Profile {
   role: UserRole;
   is_approved: boolean;
   visible_pages: string[] | null;
+  extra_pages?: string[] | null;
+  default_warehouse_id?: string | null;
   payroll_access?: boolean;
   accounting_access?: boolean;
   created_at: string;
