@@ -35,6 +35,9 @@ const BRAND_CODES = {
   '4286B': { brand_family: 'Whiskey War', product_name: 'Whiskey War Double Double Oaked Single Barrel', size: '750ml' },
   '6627B': { brand_family: 'Whiskey War', product_name: 'Whiskey War Cigar Cask', size: '750ml' },
   '6629B': { brand_family: 'Whiskey War', product_name: 'Whiskey War Cigar Cask Single Barrel', size: '750ml' },
+  '4224B': { brand_family: 'Whiskey War', product_name: "Whiskey War Corbin's Collection Barrel Proof", size: '750ml' },
+  '4225B': { brand_family: 'Whiskey War', product_name: "Whiskey War Corbin's Collection Barrel Select", size: '750ml' },
+  '4226B': { brand_family: 'Whiskey War', product_name: "Whiskey War Corbin's Collection Double Oaked", size: '750ml' },
   // Midnight
   '6619B': { brand_family: 'Midnight', product_name: 'Midnight Cask Barrel Proof', size: '750ml' },
   '6619H': { brand_family: 'Midnight', product_name: 'Midnight Cask Barrel Proof', size: '200ml' },
